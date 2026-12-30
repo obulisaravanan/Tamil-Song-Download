@@ -585,3 +585,164 @@ document.addEventListener("keydown", (e) => {
     audio.currentTime = Math.max(0, audio.currentTime - 5);
   }
 });
+
+// -------------------------------------------------------------------
+// Web Audio API DSP Engine (10-Band EQ + Compressor + Visualizer)
+// -------------------------------------------------------------------
+const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const EQ_LABELS = ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+const EQ_PRESETS = {
+  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bass: [7, 6, 4, 2, 0, 0, 1, 2, 2, 1],
+  vocal: [-2, -1, 0, 2, 4, 4, 3, 2, 1, 0],
+  cinema: [5, 4, 2, 0, -1, 0, 2, 3, 4, 3],
+  rock: [5, 4, 2, -1, -2, 0, 2, 4, 5, 5],
+  classical: [0, 0, 0, 0, 0, 0, 1, 2, 3, 4],
+  latenight: [-3, -1, 1, 2, 2, 2, 1, 0, -1, -2],
+};
+
+let audioCtx = null;
+let eqFilters = [];
+let compressorNode = null;
+let analyserNode = null;
+let vizRafId = null;
+
+function initAudioEngine() {
+  if (audioCtx) {
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    return;
+  }
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  audioCtx = new AudioCtx();
+  const source = audioCtx.createMediaElementSource(audio);
+
+  eqFilters = EQ_BANDS.map((freq, idx) => {
+    const f = audioCtx.createBiquadFilter();
+    f.type = idx === 0 ? "lowshelf" : idx === EQ_BANDS.length - 1 ? "highshelf" : "peaking";
+    f.frequency.value = freq;
+    f.Q.value = 1.2;
+    f.gain.value = 0;
+    return f;
+  });
+
+  compressorNode = audioCtx.createDynamicsCompressor();
+  compressorNode.threshold.value = -18;
+  compressorNode.knee.value = 24;
+  compressorNode.ratio.value = 4;
+  compressorNode.attack.value = 0.003;
+  compressorNode.release.value = 0.25;
+
+  analyserNode = audioCtx.createAnalyser();
+  analyserNode.fftSize = 128;
+
+  // Chain: source -> EQ filters -> compressor (optional) -> analyser -> destination
+  let node = source;
+  eqFilters.forEach((f) => {
+    node.connect(f);
+    node = f;
+  });
+  node.connect(compressorNode);
+  compressorNode.connect(analyserNode);
+  analyserNode.connect(audioCtx.destination);
+
+  applySavedEqState();
+  startVisualizer();
+}
+
+function applyEqGains(gains) {
+  gains.forEach((g, idx) => {
+    const input = document.getElementById(`eq-band-${idx}`);
+    const valEl = document.getElementById(`eq-val-${idx}`);
+    if (input) input.value = g;
+    if (valEl) valEl.textContent = `${g > 0 ? "+" : ""}${g}`;
+    if (eqFilters[idx]) eqFilters[idx].gain.value = g;
+  });
+  localStorage.setItem("eq_gains", JSON.stringify(gains));
+}
+
+function applySavedEqState() {
+  const savedPreset = localStorage.getItem("eq_preset") || "flat";
+  const savedGains = JSON.parse(localStorage.getItem("eq_gains") || "null");
+  const savedComp = localStorage.getItem("eq_compressor");
+  document.getElementById("eq-preset").value = savedPreset;
+  if (savedComp !== null) {
+    document.getElementById("eq-compressor").checked = savedComp === "true";
+  }
+  const gains = Array.isArray(savedGains) && savedGains.length === 10
+    ? savedGains
+    : EQ_PRESETS[savedPreset] || EQ_PRESETS.flat;
+  applyEqGains(gains);
+  updateCompressorState();
+}
+
+function updateCompressorState() {
+  if (!compressorNode) return;
+  const enabled = document.getElementById("eq-compressor").checked;
+  compressorNode.ratio.value = enabled ? 4 : 1;
+  compressorNode.threshold.value = enabled ? -18 : 0;
+  localStorage.setItem("eq_compressor", String(enabled));
+}
+
+function buildEqSliders() {
+  const wrap = document.getElementById("eq-sliders");
+  wrap.innerHTML = EQ_LABELS.map(
+    (label, idx) => `
+      <div class="eq-band">
+        <span id="eq-val-${idx}">0</span>
+        <input type="range" id="eq-band-${idx}" min="-12" max="12" step="1" value="0">
+        <span>${label}</span>
+      </div>`
+  ).join("");
+
+  EQ_LABELS.forEach((_, idx) => {
+    document.getElementById(`eq-band-${idx}`).addEventListener("input", () => {
+      const gains = EQ_LABELS.map((__, i) => parseInt(document.getElementById(`eq-band-${i}`).value, 10));
+      applyEqGains(gains);
+      document.getElementById("eq-preset").value = "flat";
+    });
+  });
+}
+
+function startVisualizer() {
+  const canvas = document.getElementById("eq-visualizer");
+  if (!canvas || !analyserNode) return;
+  const ctx = canvas.getContext("2d");
+  const bufferLen = analyserNode.frequencyBinCount;
+  const data = new Uint8Array(bufferLen);
+
+  function draw() {
+    vizRafId = requestAnimationFrame(draw);
+    analyserNode.getByteFrequencyData(data);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const barW = canvas.width / bufferLen;
+    for (let i = 0; i < bufferLen; i++) {
+      const v = data[i] / 255;
+      const h = Math.max(2, v * canvas.height);
+      const grad = ctx.createLinearGradient(0, canvas.height - h, 0, canvas.height);
+      grad.addColorStop(0, "#6ea8ff");
+      grad.addColorStop(1, "#4f8cff");
+      ctx.fillStyle = grad;
+      ctx.fillRect(i * barW + 1, canvas.height - h, Math.max(1, barW - 2), h);
+    }
+  }
+  if (!vizRafId) draw();
+}
+
+buildEqSliders();
+document.getElementById("btn-eq-toggle").addEventListener("click", () => {
+  document.getElementById("eq-panel").classList.toggle("hidden");
+  initAudioEngine();
+});
+document.getElementById("eq-preset").addEventListener("change", (e) => {
+  const preset = e.target.value;
+  localStorage.setItem("eq_preset", preset);
+  applyEqGains(EQ_PRESETS[preset] || EQ_PRESETS.flat);
+});
+document.getElementById("eq-compressor").addEventListener("change", updateCompressorState);
+document.getElementById("eq-reset").addEventListener("click", () => {
+  document.getElementById("eq-preset").value = "flat";
+  localStorage.setItem("eq_preset", "flat");
+  applyEqGains(EQ_PRESETS.flat);
+});
+audio.addEventListener("play", initAudioEngine);

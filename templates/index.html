@@ -120,11 +120,38 @@
           <button class="playlist-btn" data-mode="favorites">Favorites ♥</button>
           <button class="playlist-btn" data-mode="recent">Recently Played</button>
           <hr class="sidebar-sep">
+          <button class="btn btn-secondary" id="btn-eq-toggle" style="width:100%">Equalizer &amp; DSP</button>
+          <hr class="sidebar-sep">
           <button class="btn btn-secondary" id="btn-unzip-all" style="width:100%">Unzip All Existing</button>
           <div class="unzip-status" id="unzip-status"></div>
         </aside>
 
         <div class="card player-main">
+          <!-- Web Audio API 10-Band EQ & DSP Panel -->
+          <div class="eq-panel hidden" id="eq-panel">
+            <div class="panel-header" style="margin-bottom:10px">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <h2 style="margin:0;font-size:0.95rem">Web Audio DSP &amp; 10-Band EQ</h2>
+                <select id="eq-preset">
+                  <option value="flat">Flat</option>
+                  <option value="bass">Bass Boost</option>
+                  <option value="vocal">Crystal Clear / Vocal</option>
+                  <option value="cinema">Cinema</option>
+                  <option value="rock">Rock</option>
+                  <option value="classical">Classical</option>
+                  <option value="latenight">Late Night</option>
+                </select>
+                <label class="checkbox-row" style="font-size:0.8rem">
+                  <input type="checkbox" id="eq-compressor" checked>
+                  Loudness Compressor
+                </label>
+              </div>
+              <button type="button" class="btn btn-secondary" id="eq-reset" style="padding:4px 10px;font-size:0.78rem">Reset</button>
+            </div>
+            <div class="eq-sliders" id="eq-sliders"></div>
+            <canvas id="eq-visualizer" width="600" height="56"></canvas>
+          </div>
+
           <div class="filter-bar" style="margin-bottom:14px">
             <input type="text" id="player-search" placeholder="Search song, album, music director, starring, year…">
             <select id="player-year"><option value="">All Years</option></select>
