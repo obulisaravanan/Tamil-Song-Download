@@ -8,6 +8,7 @@ import os
 import re
 import threading
 import time
+import zipfile
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -88,6 +89,9 @@ class DownloaderEngine:
         self.end_year = DEFAULT_END_YEAR
         self.request_delay = DEFAULT_REQUEST_DELAY
         self.download_poster = DEFAULT_DOWNLOAD_POSTER
+        self.auto_unzip = True
+        self._favorites_file = Path("player_data.json")
+        self._player_data: dict[str, Any] = self._load_player_data()
 
         self.status: str = "Idle"  # Idle | Running | Paused | Waiting for Internet | Stopped | Completed | Error
         self.current_year: Optional[str] = None
@@ -737,17 +741,23 @@ class DownloaderEngine:
         success = False
         if meta.get("zip_320_url"):
             fname = f"{safe_album}-320kbps.zip"
+            zip_path = album_dir / fname
             self._log(f"[{year}] Downloading 320kbps ZIP: {meta['title']}")
-            if self._download_file(meta["zip_320_url"], album_dir / fname, label=fname, referer=album_url):
+            if self._download_file(meta["zip_320_url"], zip_path, label=fname, referer=album_url):
                 meta["downloaded_type"] = "320kbps ZIP"
                 success = True
+                if self.auto_unzip:
+                    self.extract_zip(zip_path, album_dir)
 
         elif meta.get("zip_128_url"):
             fname = f"{safe_album}-128kbps.zip"
+            zip_path = album_dir / fname
             self._log(f"[{year}] 320kbps ZIP unavailable — downloading 128kbps ZIP: {meta['title']}")
-            if self._download_file(meta["zip_128_url"], album_dir / fname, label=fname, referer=album_url):
+            if self._download_file(meta["zip_128_url"], zip_path, label=fname, referer=album_url):
                 meta["downloaded_type"] = "128kbps ZIP"
                 success = True
+                if self.auto_unzip:
+                    self.extract_zip(zip_path, album_dir)
 
         elif meta.get("tracks"):
             self._log(f"[{year}] No ZIP found — downloading {len(meta['tracks'])} individual track(s): {meta['title']}")
@@ -966,4 +976,167 @@ class DownloaderEngine:
             "poster": f"/downloads/{year}/{folder}/poster.jpg" if (adir / "poster.jpg").exists() else "",
             "metadata": meta,
             "files": files,
+        }
+
+    # ------------------------------------------------------------------
+    # Auto-unzip (keeps original .zip) & Spotify-style Player helpers
+    # ------------------------------------------------------------------
+    def extract_zip(self, zip_path: Path, dest_dir: Path) -> int:
+        """Extract .mp3 files from zip_path into dest_dir, keeping the original zip."""
+        extracted = 0
+        try:
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                for member in zf.infolist():
+                    if member.is_dir():
+                        continue
+                    filename = Path(member.filename).name
+                    if not filename:
+                        continue
+                    out_path = dest_dir / sanitize_filename(filename)
+                    if out_path.exists() and out_path.stat().st_size > 0:
+                        continue
+                    with zf.open(member) as src, out_path.open("wb") as dst:
+                        dst.write(src.read())
+                    extracted += 1
+            if extracted:
+                self._log(f"Unzipped {extracted} file(s) from {zip_path.name} (kept ZIP).")
+        except (zipfile.BadZipFile, OSError) as exc:
+            self._log(f"Could not unzip {zip_path.name}: {exc}", level="error")
+        return extracted
+
+    def unzip_all_existing(self) -> dict[str, int]:
+        """Scan download_dir for existing .zip files and extract any unextracted files."""
+        zips_scanned = 0
+        files_extracted = 0
+        if not self.download_dir.exists():
+            return {"zips_scanned": 0, "files_extracted": 0}
+        for zip_path in self.download_dir.rglob("*.zip"):
+            zips_scanned += 1
+            files_extracted += self.extract_zip(zip_path, zip_path.parent)
+        self._log(f"Unzip all complete: scanned {zips_scanned} ZIP(s), extracted {files_extracted} new file(s).")
+        return {"zips_scanned": zips_scanned, "files_extracted": files_extracted}
+
+    def _load_player_data(self) -> dict[str, Any]:
+        if not self._favorites_file.exists():
+            return {"favorites": [], "recent": []}
+        try:
+            with self._favorites_file.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+            data.setdefault("favorites", [])
+            data.setdefault("recent", [])
+            return data
+        except Exception:
+            return {"favorites": [], "recent": []}
+
+    def _save_player_data(self) -> None:
+        with self._lock:
+            tmp = self._favorites_file.with_suffix(".json.tmp")
+            with tmp.open("w", encoding="utf-8") as f:
+                json.dump(self._player_data, f, indent=2, ensure_ascii=False)
+            os.replace(tmp, self._favorites_file)
+
+    def toggle_favorite(self, track_id: str) -> bool:
+        with self._lock:
+            favs = self._player_data.setdefault("favorites", [])
+            if track_id in favs:
+                favs.remove(track_id)
+                liked = False
+            else:
+                favs.append(track_id)
+                liked = True
+        self._save_player_data()
+        return liked
+
+    def record_play(self, track_id: str) -> None:
+        with self._lock:
+            recent = self._player_data.setdefault("recent", [])
+            if track_id in recent:
+                recent.remove(track_id)
+            recent.insert(0, track_id)
+            self._player_data["recent"] = recent[:50]
+        self._save_player_data()
+
+    def list_tracks(self, query: str = "", year: str = "", music: str = "", mode: str = "all") -> dict[str, Any]:
+        """List all playable MP3 tracks in download_dir with metadata for the Player tab."""
+        tracks: list[dict[str, Any]] = []
+        years_set: set[str] = set()
+        music_set: set[str] = set()
+        favs = set(self._player_data.get("favorites", []))
+        recent_order = {tid: idx for idx, tid in enumerate(self._player_data.get("recent", []))}
+
+        q = query.strip().lower()
+        m_filter = music.strip().lower()
+
+        if self.download_dir.exists():
+            for ydir in sorted([p for p in self.download_dir.iterdir() if p.is_dir()], key=lambda p: p.name, reverse=True):
+                years_set.add(ydir.name)
+                if year and ydir.name != year:
+                    continue
+                for adir in sorted([p for p in ydir.iterdir() if p.is_dir()], key=lambda p: p.name.lower()):
+                    meta: dict[str, Any] = {}
+                    meta_path = adir / "metadata.json"
+                    if meta_path.exists():
+                        try:
+                            with meta_path.open("r", encoding="utf-8") as f:
+                                meta = json.load(f)
+                        except Exception:
+                            meta = {}
+
+                    album_title = meta.get("title", adir.name)
+                    music_dir = meta.get("music", "")
+                    if music_dir:
+                        music_set.add(music_dir)
+                    if m_filter and m_filter not in music_dir.lower():
+                        continue
+
+                    poster = f"/downloads/{ydir.name}/{adir.name}/poster.jpg" if (adir / "poster.jpg").exists() else ""
+                    mp3s = sorted([f for f in adir.iterdir() if f.is_file() and f.suffix.lower() == ".mp3"], key=lambda p: p.name.lower())
+
+                    for mp3 in mp3s:
+                        tid = f"{ydir.name}/{adir.name}/{mp3.name}"
+                        if mode == "favorites" and tid not in favs:
+                            continue
+                        if mode == "recent" and tid not in recent_order:
+                            continue
+
+                        clean_title = mp3.stem
+                        clean_title = re.sub(r"^\d+\s*[-_.]\s*", "", clean_title)
+                        clean_title = re.sub(r"\s*-\s*MassTamilan.*$", "", clean_title, flags=re.IGNORECASE).strip()
+
+                        if q:
+                            hay = " ".join([
+                                clean_title,
+                                album_title,
+                                music_dir,
+                                meta.get("starring", ""),
+                                meta.get("director", ""),
+                                ydir.name,
+                            ]).lower()
+                            if q not in hay:
+                                continue
+
+                        tracks.append({
+                            "id": tid,
+                            "title": clean_title or mp3.stem,
+                            "filename": mp3.name,
+                            "album": album_title,
+                            "folder": adir.name,
+                            "year": ydir.name,
+                            "music": music_dir,
+                            "starring": meta.get("starring", ""),
+                            "director": meta.get("director", ""),
+                            "poster": poster,
+                            "url": f"/downloads/{ydir.name}/{adir.name}/{mp3.name}",
+                            "liked": tid in favs,
+                            "size_human": format_bytes(mp3.stat().st_size),
+                        })
+
+        if mode == "recent":
+            tracks.sort(key=lambda t: recent_order.get(t["id"], 9999))
+
+        return {
+            "tracks": tracks,
+            "count": len(tracks),
+            "years": sorted(years_set, reverse=True),
+            "music_directors": sorted(music_set),
         }

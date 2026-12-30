@@ -26,6 +26,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     btn.classList.add("active");
     const target = btn.dataset.tab;
     document.getElementById(`tab-${target}`).classList.add("active");
+    if (target === "player") loadPlayerTracks();
     if (target === "library") loadLibrary();
     if (target === "years") loadYears();
     if (target === "failed") loadFailed();
@@ -326,3 +327,244 @@ pollStatus();
 pollLogs();
 setInterval(pollStatus, 1500);
 setInterval(pollLogs, 2500);
+
+// -------------------------------------------------------------------
+// Spotify-style Music Player
+// -------------------------------------------------------------------
+const audio = document.getElementById("audio-el");
+let playerTracks = [];
+let playerMode = "all";
+let currentTrackIndex = -1;
+let isShuffle = false;
+let repeatMode = "off"; // off | all | one
+
+function formatTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+async function loadPlayerTracks() {
+  const q = document.getElementById("player-search").value.trim();
+  const year = document.getElementById("player-year").value;
+  const music = document.getElementById("player-music").value;
+  const params = new URLSearchParams({ mode: playerMode });
+  if (q) params.set("q", q);
+  if (year) params.set("year", year);
+  if (music) params.set("music", music);
+
+  const res = await fetch(`/api/tracks?${params.toString()}`);
+  const data = await res.json();
+  playerTracks = data.tracks || [];
+  document.getElementById("player-count").textContent = `${data.count} track(s)`;
+
+  const ySel = document.getElementById("player-year");
+  if (ySel.options.length <= 1 && (data.years || []).length) {
+    data.years.forEach((y) => {
+      const opt = document.createElement("option");
+      opt.value = y;
+      opt.textContent = y;
+      ySel.appendChild(opt);
+    });
+  }
+
+  const mSel = document.getElementById("player-music");
+  if (mSel.options.length <= 1 && (data.music_directors || []).length) {
+    data.music_directors.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = m;
+      mSel.appendChild(opt);
+    });
+  }
+
+  renderPlayerTracks();
+}
+
+function renderPlayerTracks() {
+  const tbody = document.getElementById("player-tbody");
+  if (!playerTracks.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted)">No extracted MP3 tracks found. Click "Unzip All Existing" if you have ZIP files.</td></tr>`;
+    return;
+  }
+
+  const currentId = currentTrackIndex >= 0 && playerTracks[currentTrackIndex] ? playerTracks[currentTrackIndex].id : "";
+  tbody.innerHTML = playerTracks
+    .map(
+      (t, i) => `
+      <tr class="${t.id === currentId ? "playing" : ""}" data-index="${i}">
+        <td>${i + 1}</td>
+        <td><strong>${escapeHtml(t.title)}</strong></td>
+        <td>${escapeHtml(t.album)}</td>
+        <td>${escapeHtml(t.music || "—")}</td>
+        <td>${escapeHtml(t.year)}</td>
+        <td>${escapeHtml(t.size_human)}</td>
+        <td><button class="like-btn ${t.liked ? "liked" : ""}" data-id="${escapeHtml(t.id)}" title="Favorite">${t.liked ? "♥" : "♡"}</button></td>
+      </tr>`
+    )
+    .join("");
+
+  tbody.querySelectorAll("tr").forEach((row) => {
+    row.addEventListener("click", (e) => {
+      if (e.target.classList.contains("like-btn")) return;
+      playTrack(parseInt(row.dataset.index, 10));
+    });
+  });
+
+  tbody.querySelectorAll(".like-btn").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.id;
+      const res = await fetch("/api/player/favorite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        const track = playerTracks.find((t) => t.id === id);
+        if (track) track.liked = data.liked;
+        btn.classList.toggle("liked", data.liked);
+        btn.textContent = data.liked ? "♥" : "♡";
+      }
+    });
+  });
+}
+
+function playTrack(index) {
+  if (index < 0 || index >= playerTracks.length) return;
+  currentTrackIndex = index;
+  const t = playerTracks[index];
+  audio.src = t.url;
+  audio.play().catch(() => {});
+
+  document.getElementById("pb-title").textContent = t.title;
+  document.getElementById("pb-sub").textContent = `${t.album} · ${t.music || t.year}`;
+  const poster = document.getElementById("pb-poster");
+  if (t.poster) {
+    poster.src = t.poster;
+    poster.classList.remove("hidden");
+  } else {
+    poster.classList.add("hidden");
+  }
+  document.getElementById("pb-play").textContent = "❚❚";
+  renderPlayerTracks();
+
+  fetch("/api/player/played", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: t.id }),
+  }).catch(() => {});
+}
+
+function playNext() {
+  if (!playerTracks.length) return;
+  if (repeatMode === "one") {
+    playTrack(currentTrackIndex);
+    return;
+  }
+  if (isShuffle) {
+    playTrack(Math.floor(Math.random() * playerTracks.length));
+    return;
+  }
+  const next = currentTrackIndex + 1;
+  if (next < playerTracks.length) playTrack(next);
+  else if (repeatMode === "all") playTrack(0);
+}
+
+function playPrev() {
+  if (!playerTracks.length) return;
+  if (audio.currentTime > 3) {
+    audio.currentTime = 0;
+    return;
+  }
+  const prev = currentTrackIndex - 1;
+  playTrack(prev >= 0 ? prev : playerTracks.length - 1);
+}
+
+document.getElementById("pb-play").addEventListener("click", () => {
+  if (!audio.src) {
+    if (playerTracks.length) playTrack(0);
+    return;
+  }
+  if (audio.paused) {
+    audio.play().catch(() => {});
+    document.getElementById("pb-play").textContent = "❚❚";
+  } else {
+    audio.pause();
+    document.getElementById("pb-play").textContent = "▶";
+  }
+});
+
+document.getElementById("pb-next").addEventListener("click", playNext);
+document.getElementById("pb-prev").addEventListener("click", playPrev);
+document.getElementById("pb-shuffle").addEventListener("click", (e) => {
+  isShuffle = !isShuffle;
+  e.target.classList.toggle("active", isShuffle);
+});
+document.getElementById("pb-repeat").addEventListener("click", (e) => {
+  repeatMode = repeatMode === "off" ? "all" : repeatMode === "all" ? "one" : "off";
+  e.target.textContent = repeatMode === "one" ? "↻1" : "↻";
+  e.target.classList.toggle("active", repeatMode !== "off");
+});
+
+audio.addEventListener("ended", playNext);
+audio.addEventListener("timeupdate", () => {
+  if (!audio.duration) return;
+  document.getElementById("pb-current").textContent = formatTime(audio.currentTime);
+  document.getElementById("pb-duration").textContent = formatTime(audio.duration);
+  document.getElementById("pb-progress").value = (audio.currentTime / audio.duration) * 100;
+});
+
+document.getElementById("pb-progress").addEventListener("input", (e) => {
+  if (audio.duration) {
+    audio.currentTime = (parseFloat(e.target.value) / 100) * audio.duration;
+  }
+});
+
+document.getElementById("pb-volume").addEventListener("input", (e) => {
+  audio.volume = parseFloat(e.target.value);
+});
+
+document.getElementById("pb-mute").addEventListener("click", (e) => {
+  audio.muted = !audio.muted;
+  e.target.textContent = audio.muted ? "🔇" : "🔊";
+});
+
+document.querySelectorAll(".playlist-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".playlist-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    playerMode = btn.dataset.mode;
+    loadPlayerTracks();
+  });
+});
+
+document.getElementById("player-search").addEventListener("input", () => {
+  clearTimeout(window._pSearchTimer);
+  window._pSearchTimer = setTimeout(loadPlayerTracks, 200);
+});
+document.getElementById("player-year").addEventListener("change", loadPlayerTracks);
+document.getElementById("player-music").addEventListener("change", loadPlayerTracks);
+
+document.getElementById("btn-unzip-all").addEventListener("click", async () => {
+  const statusEl = document.getElementById("unzip-status");
+  statusEl.textContent = "Scanning and unzipping…";
+  const res = await fetch("/api/unzip-all", { method: "POST" });
+  const data = await res.json();
+  statusEl.textContent = `Scanned ${data.zips_scanned} ZIP(s), extracted ${data.files_extracted} new file(s).`;
+  loadPlayerTracks();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+  if (e.code === "Space" && audio.src) {
+    e.preventDefault();
+    document.getElementById("pb-play").click();
+  } else if (e.code === "ArrowRight" && audio.duration) {
+    audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+  } else if (e.code === "ArrowLeft" && audio.duration) {
+    audio.currentTime = Math.max(0, audio.currentTime - 5);
+  }
+});

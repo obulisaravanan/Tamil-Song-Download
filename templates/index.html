@@ -27,6 +27,7 @@
 
     <nav class="tabs">
       <button class="tab active" data-tab="dashboard">Dashboard</button>
+      <button class="tab" data-tab="player">Music Player</button>
       <button class="tab" data-tab="library">Library</button>
       <button class="tab" data-tab="years">Year Progress</button>
       <button class="tab" data-tab="failed">Failed Queue <span class="pill" id="failed-pill">0</span></button>
@@ -109,6 +110,46 @@
       </div>
     </section>
 
+    <!-- MUSIC PLAYER TAB -->
+    <section class="tab-panel" id="tab-player">
+      <div class="player-layout">
+        <aside class="card player-sidebar">
+          <h2>Playlists</h2>
+          <button class="playlist-btn active" data-mode="all">All Songs</button>
+          <button class="playlist-btn" data-mode="favorites">Favorites ♥</button>
+          <button class="playlist-btn" data-mode="recent">Recently Played</button>
+          <hr class="sidebar-sep">
+          <button class="btn btn-secondary" id="btn-unzip-all" style="width:100%">Unzip All Existing</button>
+          <div class="unzip-status" id="unzip-status"></div>
+        </aside>
+
+        <div class="card player-main">
+          <div class="filter-bar" style="margin-bottom:14px">
+            <input type="text" id="player-search" placeholder="Search song, album, music director, starring, year…">
+            <select id="player-year"><option value="">All Years</option></select>
+            <select id="player-music"><option value="">All Music Directors</option></select>
+          </div>
+          <div class="library-count" id="player-count">0 tracks</div>
+          <div class="track-table-wrap">
+            <table class="data-table track-table">
+              <thead>
+                <tr>
+                  <th style="width:42px">#</th>
+                  <th>Song</th>
+                  <th>Album</th>
+                  <th>Music</th>
+                  <th>Year</th>
+                  <th>Size</th>
+                  <th style="width:52px">Like</th>
+                </tr>
+              </thead>
+              <tbody id="player-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- LIBRARY TAB -->
     <section class="tab-panel" id="tab-library">
       <div class="card filter-bar">
@@ -172,6 +213,38 @@
       <button class="modal-close" id="modal-close">&times;</button>
       <div id="modal-content"></div>
     </div>
+  </div>
+
+  <!-- PERSISTENT SPOTIFY-STYLE BOTTOM PLAYER BAR -->
+  <div class="player-bar" id="player-bar">
+    <div class="pb-left">
+      <img id="pb-poster" class="pb-poster hidden" alt="cover">
+      <div class="pb-info">
+        <div class="pb-title" id="pb-title">Not Playing</div>
+        <div class="pb-sub" id="pb-sub">Select a song in Music Player</div>
+      </div>
+    </div>
+
+    <div class="pb-center">
+      <div class="pb-controls">
+        <button class="pb-icon" id="pb-shuffle" title="Shuffle">⇄</button>
+        <button class="pb-icon" id="pb-prev" title="Previous">⏮</button>
+        <button class="pb-play" id="pb-play" title="Play / Pause">▶</button>
+        <button class="pb-icon" id="pb-next" title="Next">⏭</button>
+        <button class="pb-icon" id="pb-repeat" title="Repeat">↻</button>
+      </div>
+      <div class="pb-seek">
+        <span id="pb-current">0:00</span>
+        <input type="range" id="pb-progress" min="0" max="100" value="0" step="0.1">
+        <span id="pb-duration">0:00</span>
+      </div>
+    </div>
+
+    <div class="pb-right">
+      <button class="pb-icon" id="pb-mute" title="Mute">🔊</button>
+      <input type="range" id="pb-volume" min="0" max="1" value="0.9" step="0.01">
+    </div>
+    <audio id="audio-el" preload="metadata"></audio>
   </div>
 
   <script src="/static/app.js"></script>

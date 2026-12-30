@@ -94,9 +94,43 @@ def api_logs():
     return jsonify({"logs": engine.get_logs(limit=limit)})
 
 
+@app.route("/api/unzip-all", methods=["POST"])
+def api_unzip_all():
+    result = engine.unzip_all_existing()
+    return jsonify({"ok": True, **result})
+
+
+@app.route("/api/tracks")
+def api_tracks():
+    q = request.args.get("q", "").strip()
+    year = request.args.get("year", "").strip()
+    music = request.args.get("music", "").strip()
+    mode = request.args.get("mode", "all").strip()
+    return jsonify(engine.list_tracks(query=q, year=year, music=music, mode=mode))
+
+
+@app.route("/api/player/favorite", methods=["POST"])
+def api_player_favorite():
+    data = request.get_json(silent=True) or {}
+    track_id = (data.get("id") or "").strip()
+    if not track_id:
+        return jsonify({"ok": False, "message": "Missing track id"}), 400
+    liked = engine.toggle_favorite(track_id)
+    return jsonify({"ok": True, "liked": liked})
+
+
+@app.route("/api/player/played", methods=["POST"])
+def api_player_played():
+    data = request.get_json(silent=True) or {}
+    track_id = (data.get("id") or "").strip()
+    if track_id:
+        engine.record_play(track_id)
+    return jsonify({"ok": True})
+
+
 @app.route("/downloads/<path:filename>")
 def serve_download(filename: str):
-    return send_from_directory(Path(engine.download_dir).resolve(), filename)
+    return send_from_directory(Path(engine.download_dir).resolve(), filename, conditional=True)
 
 
 if __name__ == "__main__":
