@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 import zipfile
@@ -1140,3 +1141,43 @@ class DownloaderEngine:
             "years": sorted(years_set, reverse=True),
             "music_directors": sorted(music_set),
         }
+
+    def fresh_reset(self) -> dict[str, Any]:
+        """Stop downloader, delete all downloaded files in download_dir, and reset progress."""
+        if self.is_running():
+            self.stop()
+            if self._thread:
+                self._thread.join(timeout=5)
+
+        with self._lock:
+            target_dir = self.download_dir
+            if target_dir.exists():
+                for child in list(target_dir.iterdir()):
+                    try:
+                        if child.is_dir():
+                            shutil.rmtree(child)
+                        else:
+                            child.unlink()
+                    except OSError as exc:
+                        self._log(f"Could not delete {child}: {exc}", level="error")
+            else:
+                target_dir.mkdir(parents=True, exist_ok=True)
+
+            self.state["completed_years"] = []
+            self.state["years"] = {}
+            self.current_year = None
+            self.current_page = 0
+            self.total_pages = 0
+            self.current_album = ""
+            self.current_file = ""
+            self.file_downloaded_bytes = 0
+            self.file_total_bytes = 0
+            self.download_speed_bps = 0.0
+            self.last_error = ""
+            self.status = "Idle"
+
+            self._player_data = {"favorites": [], "recent": []}
+            self._save_player_data()
+            self._save_state()
+            self._log(f"Fresh reset complete. Cleared {target_dir} and reset progress.")
+            return {"ok": True, "download_dir": str(target_dir)}

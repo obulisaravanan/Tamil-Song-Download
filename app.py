@@ -100,6 +100,12 @@ def api_unzip_all():
     return jsonify({"ok": True, **result})
 
 
+@app.route("/api/fresh-reset", methods=["POST"])
+def api_fresh_reset():
+    result = engine.fresh_reset()
+    return jsonify(result)
+
+
 @app.route("/api/tracks")
 def api_tracks():
     q = request.args.get("q", "").strip()

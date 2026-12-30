@@ -47,6 +47,23 @@ document.getElementById("btn-start").addEventListener("click", () => sendControl
 document.getElementById("btn-pause").addEventListener("click", () => sendControl("pause"));
 document.getElementById("btn-resume").addEventListener("click", () => sendControl("resume"));
 document.getElementById("btn-stop").addEventListener("click", () => sendControl("stop"));
+document.getElementById("btn-fresh").addEventListener("click", async () => {
+  const dir = document.getElementById("set-download-dir").value.trim() || "downloads";
+  const ok = confirm(
+    `This will STOP the downloader, DELETE all files inside "${dir}", and reset all progress.\n\nContinue with Fresh Download?`
+  );
+  if (!ok) return;
+  const res = await fetch("/api/fresh-reset", { method: "POST" });
+  const data = await res.json();
+  if (data.ok) {
+    pollStatus();
+    pollLogs();
+    loadLibrary();
+    loadPlayerTracks();
+    loadYears();
+    loadFailed();
+  }
+});
 
 // Settings
 document.getElementById("settings-form").addEventListener("submit", async (e) => {
