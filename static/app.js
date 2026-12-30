@@ -58,6 +58,7 @@ document.getElementById("settings-form").addEventListener("submit", async (e) =>
       end_year: parseInt(document.getElementById("set-end-year").value, 10),
       request_delay: parseFloat(document.getElementById("set-delay").value),
       download_poster: document.getElementById("set-poster").checked,
+      download_dir: document.getElementById("set-download-dir").value.trim(),
     }),
   });
   pollStatus();
@@ -115,6 +116,7 @@ async function pollStatus() {
       document.getElementById("set-end-year").value = data.settings.end_year;
       document.getElementById("set-delay").value = data.settings.request_delay;
       document.getElementById("set-poster").checked = data.settings.download_poster;
+      document.getElementById("set-download-dir").value = data.settings.download_dir || "downloads";
       populateYearFilter(data.settings.start_year, data.settings.end_year);
       settingsLoaded = true;
     }

@@ -123,6 +123,7 @@ class DownloaderEngine:
                 "end_year": self.end_year,
                 "request_delay": self.request_delay,
                 "download_poster": self.download_poster,
+                "download_dir": str(self.download_dir),
             },
             "updated_at": datetime.now().isoformat(timespec="seconds"),
         }
@@ -138,6 +139,10 @@ class DownloaderEngine:
             self.end_year = int(settings.get("end_year", DEFAULT_END_YEAR))
             self.request_delay = float(settings.get("request_delay", DEFAULT_REQUEST_DELAY))
             self.download_poster = bool(settings.get("download_poster", DEFAULT_DOWNLOAD_POSTER))
+            saved_dir = settings.get("download_dir")
+            if saved_dir:
+                self.download_dir = Path(saved_dir)
+                self.download_dir.mkdir(parents=True, exist_ok=True)
             data.setdefault("completed_years", [])
             data.setdefault("years", {})
             return data
@@ -152,6 +157,7 @@ class DownloaderEngine:
                 "end_year": self.end_year,
                 "request_delay": self.request_delay,
                 "download_poster": self.download_poster,
+                "download_dir": str(self.download_dir),
             }
             self.state["updated_at"] = datetime.now().isoformat(timespec="seconds")
             tmp_path = self.state_file.with_suffix(".json.tmp")
@@ -201,6 +207,7 @@ class DownloaderEngine:
         end_year: Optional[int] = None,
         request_delay: Optional[float] = None,
         download_poster: Optional[bool] = None,
+        download_dir: Optional[str] = None,
     ) -> None:
         with self._lock:
             if start_year is not None:
@@ -211,6 +218,11 @@ class DownloaderEngine:
                 self.request_delay = max(0.0, float(request_delay))
             if download_poster is not None:
                 self.download_poster = bool(download_poster)
+            if download_dir is not None and str(download_dir).strip():
+                new_dir = Path(str(download_dir).strip())
+                new_dir.mkdir(parents=True, exist_ok=True)
+                self.download_dir = new_dir
+                self._log(f"Download folder set to: {self.download_dir.resolve()}")
         self._save_state()
 
     def start(self) -> tuple[bool, str]:
@@ -819,6 +831,7 @@ class DownloaderEngine:
                     "end_year": self.end_year,
                     "request_delay": self.request_delay,
                     "download_poster": self.download_poster,
+                    "download_dir": str(self.download_dir),
                 },
             }
 

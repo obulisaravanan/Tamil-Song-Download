@@ -49,6 +49,7 @@ def api_settings():
         end_year=data.get("end_year"),
         request_delay=data.get("request_delay"),
         download_poster=data.get("download_poster"),
+        download_dir=data.get("download_dir"),
     )
     return jsonify({"ok": True, "settings": engine.get_status()["settings"]})
 
