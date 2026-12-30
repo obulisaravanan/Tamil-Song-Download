@@ -170,11 +170,19 @@ class DownloaderEngine:
                 json.dump(self.state, f, indent=2, ensure_ascii=False)
             os.replace(tmp_path, self.state_file)
 
-    def _is_album_downloaded_globally(self, album_url: str) -> bool:
-        """Check if an album URL was already downloaded in any year."""
+    def _is_album_downloaded_globally(self, album_url: str, album_title: str = "") -> bool:
+        """Check if an album URL or normalized album name was already downloaded in any year."""
         for ys in self.state.get("years", {}).values():
             if album_url in ys.get("completed_albums", []):
                 return True
+        if album_title and self.download_dir.exists():
+            safe_name = sanitize_filename(album_title).lower()
+            for ydir in self.download_dir.iterdir():
+                if not ydir.is_dir():
+                    continue
+                for adir in ydir.iterdir():
+                    if adir.is_dir() and adir.name.strip().lower() == safe_name:
+                        return True
         return False
 
     def _get_year_state(self, year: str) -> dict[str, Any]:
@@ -679,7 +687,7 @@ class DownloaderEngine:
                             return
 
                         album_url = album["url"]
-                        if album_url in ys["completed_albums"] or self._is_album_downloaded_globally(album_url):
+                        if album_url in ys["completed_albums"] or self._is_album_downloaded_globally(album_url, album["title"]):
                             if album_url not in ys["completed_albums"]:
                                 ys["completed_albums"].append(album_url)
                                 self._save_state()
