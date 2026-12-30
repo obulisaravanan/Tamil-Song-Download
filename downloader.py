@@ -409,6 +409,9 @@ class DownloaderEngine:
                             return True
                         mode = "wb"
                     else:
+                        if resp.status_code == 404:
+                            self._log(f"404 Not Found, skipping retries for {dest_path.name}", level="error")
+                            return False
                         resp.raise_for_status()
                         mode = "wb"
 
@@ -694,6 +697,11 @@ class DownloaderEngine:
                             self._log(f"[{year}] Skipping duplicate album already downloaded: {album['title']}")
                             continue
 
+                        if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)|original background score", album["title"], flags=re.IGNORECASE):
+                            self._log(f"[{year}] Skipping BGM album: {album['title']}")
+                            ys["completed_albums"].append(album_url)
+                            self._save_state()
+                            continue
                         self.current_album = album["title"]
                         ok = self._process_album(year, album["title"], album_url)
                         if self._stop_event.is_set():
@@ -791,6 +799,10 @@ class DownloaderEngine:
                 kbps = "320kbps" if track.get("url_320") else "128kbps"
                 safe_track = sanitize_filename(f"{idx:02d} - {track['name']} ({kbps}).mp3")
                 ok = self._download_file(dl_url, album_dir / safe_track, label=safe_track, referer=album_url)
+                if not ok and track.get("url_320") and track.get("url_128"):
+                    self._log(f"[{year}] 320kbps failed for {track['name']} — trying 128kbps fallback")
+                    safe_track = sanitize_filename(f"{idx:02d} - {track['name']} (128kbps).mp3")
+                    ok = self._download_file(track["url_128"], album_dir / safe_track, label=safe_track, referer=album_url)
                 if not ok:
                     all_ok = False
                 if self._sleep_interruptible(max(0.3, self.request_delay / 2)):
