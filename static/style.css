@@ -505,7 +505,13 @@ body {
 }
 
 .track-table tbody tr.playing {
-  background: rgba(79, 140, 255, 0.16);
+  background: rgba(79, 140, 255, 0.28);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.track-table tbody tr.playing td:first-child,
+.track-table tbody tr.playing td:nth-child(2) {
+  color: #82b4ff;
 }
 
 .like-btn {

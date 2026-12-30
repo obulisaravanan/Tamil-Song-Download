@@ -411,7 +411,7 @@ function renderPlayerTracks() {
     .map(
       (t, i) => `
       <tr class="${t.id === currentId ? "playing" : ""}" data-index="${i}">
-        <td>${i + 1}</td>
+        <td>${t.id === currentId ? "▶" : i + 1}</td>
         <td><strong>${escapeHtml(t.title)}</strong></td>
         <td>${escapeHtml(t.album)}</td>
         <td>${escapeHtml(t.music || "—")}</td>
