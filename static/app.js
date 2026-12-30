@@ -243,16 +243,56 @@ async function openAlbumModal(year, folder) {
   const a = data.album;
   const m = a.metadata || {};
 
-  const filesHtml = (a.files || [])
-    .map((f) => `<li>${escapeHtml(f.name)} <span style="color:var(--muted)">(${escapeHtml(f.size_human)})</span></li>`)
-    .join("");
+  const allFiles = a.files || [];
+  const mp3Files = allFiles.filter((f) => f.name.toLowerCase().endsWith(".mp3"));
+  const zipFiles = allFiles.filter((f) => f.name.toLowerCase().endsWith(".zip"));
 
-  const tracksHtml = (m.tracks || [])
-    .map(
-      (t, i) =>
-        `<tr><td>${i + 1}</td><td>${escapeHtml(t.name)}</td><td>${escapeHtml(t.artists)}</td><td>${escapeHtml(t.length)}</td></tr>`
-    )
-    .join("");
+  const albumTracks = mp3Files.map((f) => {
+    const clean = f.name
+      .replace(/\.mp3$/i, "")
+      .replace(/^\d+\s*[-_.]\s*/, "")
+      .replace(/\s*-\s*MassTamilan.*$/i, "")
+      .trim();
+    return {
+      id: `${a.year}/${a.folder}/${f.name}`,
+      title: clean || f.name,
+      filename: f.name,
+      album: m.title || a.folder,
+      folder: a.folder,
+      year: a.year,
+      music: m.music || "",
+      poster: a.poster || "",
+      url: `/downloads/${encodeURIComponent(a.year)}/${encodeURIComponent(a.folder)}/${encodeURIComponent(f.name)}`,
+      liked: false,
+      size_human: f.size_human,
+    };
+  });
+
+  const playableHtml = mp3Files.length
+    ? `<table class="data-table">
+        <thead><tr><th style="width:42px">#</th><th>Song</th><th>Size</th><th style="width:80px">Play</th></tr></thead>
+        <tbody>
+          ${albumTracks
+            .map(
+              (t, idx) => `
+              <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${escapeHtml(t.title)}</strong></td>
+                <td style="color:var(--muted)">${escapeHtml(t.size_human)}</td>
+                <td><button type="button" class="btn btn-primary modal-play-btn" data-idx="${idx}" style="padding:4px 10px;font-size:0.78rem">▶ Play</button></td>
+              </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>`
+    : `<p style="color:var(--muted)">No extracted MP3 files yet.</p>
+       ${zipFiles.length ? `<button type="button" class="btn btn-secondary" id="modal-unzip-btn">Unzip Now</button>` : ""}`;
+
+  const zipHtml = zipFiles.length
+    ? `<p style="font-size:0.8rem;color:var(--muted);margin-top:14px"><strong>Archive (ZIP):</strong> ${zipFiles
+        .map((f) => `${escapeHtml(f.name)} (${escapeHtml(f.size_human)})`)
+        .join(", ")}</p>`
+    : "";
 
   document.getElementById("modal-content").innerHTML = `
     <div class="modal-header">
@@ -266,16 +306,43 @@ async function openAlbumModal(year, folder) {
         <p><strong>Lyricists:</strong> ${escapeHtml(m.lyricists || "—")}</p>
         <p><strong>Language:</strong> ${escapeHtml(m.language || "—")}</p>
         <p><strong>Local Folder:</strong> <code>${escapeHtml(a.path)}</code></p>
+        ${
+          albumTracks.length
+            ? `<button type="button" class="btn btn-primary" id="modal-play-album" style="margin-top:8px">▶ Play Album</button>`
+            : ""
+        }
       </div>
     </div>
-    <h3>Downloaded Files</h3>
-    <ul>${filesHtml || "<li>No media files found</li>"}</ul>
-    ${
-      tracksHtml
-        ? `<h3>Track List</h3><table class="data-table"><thead><tr><th>#</th><th>Track</th><th>Artists</th><th>Length</th></tr></thead><tbody>${tracksHtml}</tbody></table>`
-        : ""
-    }
+    <h3>Songs</h3>
+    ${playableHtml}
+    ${zipHtml}
   `;
+
+  const playAlbumBtn = document.getElementById("modal-play-album");
+  if (playAlbumBtn) {
+    playAlbumBtn.addEventListener("click", () => {
+      playerTracks = albumTracks;
+      playTrack(0);
+    });
+  }
+
+  document.querySelectorAll(".modal-play-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      playerTracks = albumTracks;
+      playTrack(parseInt(btn.dataset.idx, 10));
+    });
+  });
+
+  const unzipBtn = document.getElementById("modal-unzip-btn");
+  if (unzipBtn) {
+    unzipBtn.addEventListener("click", async () => {
+      unzipBtn.disabled = true;
+      unzipBtn.textContent = "Unzipping…";
+      await fetch("/api/unzip-all", { method: "POST" });
+      openAlbumModal(year, folder);
+    });
+  }
+
   document.getElementById("album-modal").classList.remove("hidden");
 }
 
