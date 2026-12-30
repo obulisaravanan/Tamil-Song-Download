@@ -1103,6 +1103,8 @@ class DownloaderEngine:
                             meta = {}
 
                     album_title = meta.get("title", adir.name)
+                    if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)|original background score", f"{adir.name} {album_title}", flags=re.IGNORECASE):
+                        continue
                     music_dir = meta.get("music", "")
                     if music_dir:
                         music_set.add(music_dir)
