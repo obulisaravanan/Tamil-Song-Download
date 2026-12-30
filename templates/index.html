@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Song Downloader — Masstamilan</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="status-dot"></span>
+        <div>
+          <h1>Masstamilan Downloader</h1>
+          <p class="subtitle">Resumable album archive (1990–2027)</p>
+        </div>
+      </div>
+      <div class="controls">
+        <span class="status-badge" id="status-badge">Idle</span>
+        <button class="btn btn-primary" id="btn-start">Start</button>
+        <button class="btn btn-warn" id="btn-pause">Pause</button>
+        <button class="btn btn-primary" id="btn-resume">Resume</button>
+        <button class="btn btn-danger" id="btn-stop">Stop</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="dashboard">Dashboard</button>
+      <button class="tab" data-tab="library">Library</button>
+      <button class="tab" data-tab="years">Year Progress</button>
+      <button class="tab" data-tab="failed">Failed Queue <span class="pill" id="failed-pill">0</span></button>
+    </nav>
+
+    <!-- DASHBOARD TAB -->
+    <section class="tab-panel active" id="tab-dashboard">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Completed Years</div>
+          <div class="stat-value" id="stat-years">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Downloaded Albums</div>
+          <div class="stat-value" id="stat-albums">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Failed / Skipped</div>
+          <div class="stat-value" id="stat-failed">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Disk Used</div>
+          <div class="stat-value" id="stat-disk">0 B</div>
+        </div>
+      </div>
+
+      <div class="card current-task">
+        <h2>Current Activity</h2>
+        <div class="meta-row">
+          <div><span class="k">Year:</span> <span id="cur-year">—</span></div>
+          <div><span class="k">Page:</span> <span id="cur-page">—</span></div>
+          <div><span class="k">Album:</span> <span id="cur-album">—</span></div>
+          <div><span class="k">Speed:</span> <span id="cur-speed">—</span></div>
+        </div>
+        <div class="file-label" id="cur-file">Waiting to start…</div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="progress-caption">
+          <span id="progress-bytes">0 B / 0 B</span>
+          <span id="progress-pct">0%</span>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h2>Settings</h2>
+          <form id="settings-form" class="settings-form">
+            <label>
+              Start Year
+              <input type="number" id="set-start-year" min="1950" max="2100" value="1990">
+            </label>
+            <label>
+              End Year
+              <input type="number" id="set-end-year" min="1950" max="2100" value="2027">
+            </label>
+            <label>
+              Request Delay (sec)
+              <input type="number" id="set-delay" min="0" max="30" step="0.5" value="1.5">
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-poster" checked>
+              Download movie poster (poster.jpg)
+            </label>
+            <button type="submit" class="btn btn-secondary">Save Settings</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Live Activity Log</h2>
+          <div class="log-box" id="log-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIBRARY TAB -->
+    <section class="tab-panel" id="tab-library">
+      <div class="card filter-bar">
+        <select id="filter-year">
+          <option value="">All Years</option>
+        </select>
+        <input type="number" id="filter-page" min="1" placeholder="Page #">
+        <input type="text" id="filter-query" placeholder="Search album, music, starring, director…">
+        <button class="btn btn-secondary" id="btn-refresh-library">Filter</button>
+      </div>
+      <div class="library-count" id="library-count">0 albums</div>
+      <div class="album-grid" id="album-grid"></div>
+    </section>
+
+    <!-- YEAR PROGRESS TAB -->
+    <section class="tab-panel" id="tab-years">
+      <div class="card">
+        <h2>Year-by-Year Progress</h2>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Year</th>
+              <th>Status</th>
+              <th>Current Page</th>
+              <th>Total Pages</th>
+              <th>Completed Albums</th>
+              <th>Failed</th>
+            </tr>
+          </thead>
+          <tbody id="years-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- FAILED QUEUE TAB -->
+    <section class="tab-panel" id="tab-failed">
+      <div class="card">
+        <div class="panel-header">
+          <h2>Failed / Skipped Albums</h2>
+          <button class="btn btn-secondary" id="btn-retry-all">Retry All</button>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Year</th>
+              <th>Page</th>
+              <th>Album</th>
+              <th>Time</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="failed-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- ALBUM DETAIL MODAL -->
+  <div class="modal-backdrop hidden" id="album-modal">
+    <div class="modal">
+      <button class="modal-close" id="modal-close">&times;</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

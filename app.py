@@ -1,0 +1,103 @@
+"""Flask Web UI server for the resumable Masstamilan album downloader."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template, request, send_from_directory
+
+from downloader import DownloaderEngine
+
+app = Flask(__name__)
+engine = DownloaderEngine()
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/api/status")
+def api_status():
+    return jsonify(engine.get_status())
+
+
+@app.route("/api/control", methods=["POST"])
+def api_control():
+    data = request.get_json(silent=True) or {}
+    action = (data.get("action") or "").lower().strip()
+
+    if action == "start":
+        ok, msg = engine.start()
+    elif action == "pause":
+        ok, msg = engine.pause()
+    elif action == "resume":
+        ok, msg = engine.resume()
+    elif action == "stop":
+        ok, msg = engine.stop()
+    else:
+        return jsonify({"ok": False, "message": f"Unknown action: {action}"}), 400
+
+    return jsonify({"ok": ok, "message": msg, "status": engine.get_status()})
+
+
+@app.route("/api/settings", methods=["POST"])
+def api_settings():
+    data = request.get_json(silent=True) or {}
+    engine.update_settings(
+        start_year=data.get("start_year"),
+        end_year=data.get("end_year"),
+        request_delay=data.get("request_delay"),
+        download_poster=data.get("download_poster"),
+    )
+    return jsonify({"ok": True, "settings": engine.get_status()["settings"]})
+
+
+@app.route("/api/years")
+def api_years():
+    return jsonify({"years": engine.get_years_summary()})
+
+
+@app.route("/api/failed")
+def api_failed():
+    return jsonify({"failed": engine.get_failed_albums()})
+
+
+@app.route("/api/retry", methods=["POST"])
+def api_retry():
+    data = request.get_json(silent=True) or {}
+    cleared = engine.retry_failed(year=data.get("year"), album_url=data.get("url"))
+    return jsonify({"ok": True, "cleared": cleared})
+
+
+@app.route("/api/albums")
+def api_albums():
+    year = request.args.get("year", "").strip()
+    page = request.args.get("page", "").strip()
+    query = request.args.get("q", "").strip()
+    albums = engine.list_downloaded_albums(year=year, page=page, query=query)
+    return jsonify({"albums": albums, "count": len(albums)})
+
+
+@app.route("/api/album/<year>/<path:folder>")
+def api_album_detail(year: str, folder: str):
+    detail = engine.get_album_detail(year, folder)
+    if not detail:
+        return jsonify({"ok": False, "message": "Album not found"}), 404
+    return jsonify({"ok": True, "album": detail})
+
+
+@app.route("/api/logs")
+def api_logs():
+    limit = int(request.args.get("limit", 120))
+    return jsonify({"logs": engine.get_logs(limit=limit)})
+
+
+@app.route("/downloads/<path:filename>")
+def serve_download(filename: str):
+    return send_from_directory(Path(engine.download_dir).resolve(), filename)
+
+
+if __name__ == "__main__":
+    print("Masstamilan Downloader Web UI running at http://127.0.0.1:5000")
+    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)
