@@ -224,6 +224,17 @@ async function loadLibrary() {
 
 document.getElementById("btn-refresh-library").addEventListener("click", loadLibrary);
 document.getElementById("filter-year").addEventListener("change", loadLibrary);
+document.getElementById("filter-page").addEventListener("input", () => {
+  clearTimeout(window._libSearchTimer);
+  window._libSearchTimer = setTimeout(loadLibrary, 200);
+});
+document.getElementById("filter-query").addEventListener("input", () => {
+  clearTimeout(window._libSearchTimer);
+  window._libSearchTimer = setTimeout(loadLibrary, 200);
+});
+document.getElementById("filter-query").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") loadLibrary();
+});
 
 async function openAlbumModal(year, folder) {
   const res = await fetch(`/api/album/${encodeURIComponent(year)}/${encodeURIComponent(folder)}`);

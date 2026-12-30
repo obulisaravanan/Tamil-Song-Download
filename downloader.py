@@ -911,6 +911,8 @@ class DownloaderEngine:
                         meta = {}
 
                 title = meta.get("title", adir.name)
+                if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)|original background score", f"{adir.name} {title}", flags=re.IGNORECASE):
+                    continue
                 album_page = str(meta.get("page", ""))
                 if page and album_page != str(page):
                     continue
