@@ -993,6 +993,14 @@ class DownloaderEngine:
                     filename = Path(member.filename).name
                     if not filename:
                         continue
+                    if re.search(r"\bbgm\b", filename, flags=re.IGNORECASE):
+                        out_bgm = dest_dir / sanitize_filename(filename)
+                        if out_bgm.exists():
+                            try:
+                                out_bgm.unlink()
+                            except OSError:
+                                pass
+                        continue
                     out_path = dest_dir / sanitize_filename(filename)
                     if out_path.exists() and out_path.stat().st_size > 0:
                         continue
@@ -1014,8 +1022,19 @@ class DownloaderEngine:
         for zip_path in self.download_dir.rglob("*.zip"):
             zips_scanned += 1
             files_extracted += self.extract_zip(zip_path, zip_path.parent)
-        self._log(f"Unzip all complete: scanned {zips_scanned} ZIP(s), extracted {files_extracted} new file(s).")
-        return {"zips_scanned": zips_scanned, "files_extracted": files_extracted}
+        # Also remove any previously extracted BGM mp3 files
+        removed_bgm = 0
+        for mp3_path in self.download_dir.rglob("*.mp3"):
+            if re.search(r"\bbgm\b", mp3_path.name, flags=re.IGNORECASE):
+                try:
+                    mp3_path.unlink()
+                    removed_bgm += 1
+                except OSError:
+                    pass
+        self._log(
+            f"Unzip all complete: scanned {zips_scanned} ZIP(s), extracted {files_extracted} new file(s), removed {removed_bgm} BGM file(s)."
+        )
+        return {"zips_scanned": zips_scanned, "files_extracted": files_extracted, "removed_bgm": removed_bgm}
 
     def _load_player_data(self) -> dict[str, Any]:
         if not self._favorites_file.exists():
@@ -1094,6 +1113,8 @@ class DownloaderEngine:
                     mp3s = sorted([f for f in adir.iterdir() if f.is_file() and f.suffix.lower() == ".mp3"], key=lambda p: p.name.lower())
 
                     for mp3 in mp3s:
+                        if re.search(r"\bbgm\b", mp3.name, flags=re.IGNORECASE):
+                            continue
                         tid = f"{ydir.name}/{adir.name}/{mp3.name}"
                         if mode == "favorites" and tid not in favs:
                             continue
