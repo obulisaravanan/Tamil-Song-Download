@@ -458,6 +458,11 @@ function playTrack(index) {
 
   document.getElementById("pb-title").textContent = t.title;
   document.getElementById("pb-sub").textContent = `${t.album} · ${t.music || t.year}`;
+  const pbLike = document.getElementById("pb-like");
+  if (pbLike) {
+    pbLike.classList.toggle("liked", !!t.liked);
+    pbLike.textContent = t.liked ? "♥" : "♡";
+  }
   const poster = document.getElementById("pb-poster");
   if (t.poster) {
     poster.src = t.poster;
@@ -547,6 +552,24 @@ document.getElementById("pb-volume").addEventListener("input", (e) => {
 document.getElementById("pb-mute").addEventListener("click", (e) => {
   audio.muted = !audio.muted;
   e.target.textContent = audio.muted ? "🔇" : "🔊";
+});
+
+document.getElementById("pb-like").addEventListener("click", async () => {
+  if (currentTrackIndex < 0 || !playerTracks[currentTrackIndex]) return;
+  const track = playerTracks[currentTrackIndex];
+  const res = await fetch("/api/player/favorite", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: track.id }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    track.liked = data.liked;
+    const pbLike = document.getElementById("pb-like");
+    pbLike.classList.toggle("liked", data.liked);
+    pbLike.textContent = data.liked ? "♥" : "♡";
+    renderPlayerTracks();
+  }
 });
 
 document.querySelectorAll(".playlist-btn").forEach((btn) => {
