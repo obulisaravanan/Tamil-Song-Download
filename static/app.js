@@ -472,6 +472,10 @@ function playTrack(index) {
   }
   document.getElementById("pb-play").textContent = "❚❚";
   renderPlayerTracks();
+  const activeRow = document.querySelector("#player-tbody tr.playing");
+  if (activeRow) {
+    activeRow.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 
   fetch("/api/player/played", {
     method: "POST",
