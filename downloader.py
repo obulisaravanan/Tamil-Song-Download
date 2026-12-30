@@ -456,7 +456,7 @@ class DownloaderEngine:
                 yr = int(text)
                 if self.start_year <= yr <= self.end_year:
                     years[text] = urljoin(BASE_URL, a["href"])
-        return dict(sorted(years.items(), key=lambda kv: int(kv[0])))
+        return dict(sorted(years.items(), key=lambda kv: int(kv[0]), reverse=True))
 
     def _parse_year_page(self, soup: BeautifulSoup, current_url: str) -> tuple[list[dict[str, str]], Optional[str], int]:
         """Extract albums on a year listing page, next page URL, and detected total pages."""
