@@ -330,7 +330,7 @@ class DownloaderEngine:
         self._log(f"Failed to fetch {url} after {MAX_RETRIES} attempts.", level="error")
         return None
 
-    def _download_file(self, url: str, dest_path: Path, label: str = "") -> bool:
+    def _download_file(self, url: str, dest_path: Path, label: str = "", referer: str = "") -> bool:
         """Stream a file to dest_path.part with HTTP Range resume support."""
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         part_path = dest_path.with_suffix(dest_path.suffix + ".part")
@@ -351,6 +351,8 @@ class DownloaderEngine:
 
             existing_size = part_path.stat().st_size if part_path.exists() else 0
             req_headers = {}
+            if referer:
+                req_headers["Referer"] = referer
             if existing_size > 0:
                 req_headers["Range"] = f"bytes={existing_size}-"
 
@@ -457,6 +459,7 @@ class DownloaderEngine:
             if full_url in seen:
                 continue
             title = a.get_text(" ", strip=True)
+            title = re.split(r"\s*Starring:\s*", title, maxsplit=1, flags=re.IGNORECASE)[0].strip()
             if not title or len(title) < 2:
                 continue
             if "songs" in parsed.path or a.find_parent("div", class_="a-i"):
@@ -716,21 +719,21 @@ class DownloaderEngine:
         if self.download_poster and meta.get("poster_url"):
             poster_path = album_dir / "poster.jpg"
             if not poster_path.exists():
-                self._download_file(meta["poster_url"], poster_path, label=f"{safe_album} / poster.jpg")
+                self._download_file(meta["poster_url"], poster_path, label=f"{safe_album} / poster.jpg", referer=album_url)
 
         # Download priority: 320kbps ZIP -> 128kbps ZIP -> individual songs
         success = False
         if meta.get("zip_320_url"):
             fname = f"{safe_album}-320kbps.zip"
             self._log(f"[{year}] Downloading 320kbps ZIP: {meta['title']}")
-            if self._download_file(meta["zip_320_url"], album_dir / fname, label=fname):
+            if self._download_file(meta["zip_320_url"], album_dir / fname, label=fname, referer=album_url):
                 meta["downloaded_type"] = "320kbps ZIP"
                 success = True
 
         elif meta.get("zip_128_url"):
             fname = f"{safe_album}-128kbps.zip"
             self._log(f"[{year}] 320kbps ZIP unavailable — downloading 128kbps ZIP: {meta['title']}")
-            if self._download_file(meta["zip_128_url"], album_dir / fname, label=fname):
+            if self._download_file(meta["zip_128_url"], album_dir / fname, label=fname, referer=album_url):
                 meta["downloaded_type"] = "128kbps ZIP"
                 success = True
 
@@ -745,7 +748,7 @@ class DownloaderEngine:
                     continue
                 kbps = "320kbps" if track.get("url_320") else "128kbps"
                 safe_track = sanitize_filename(f"{idx:02d} - {track['name']} ({kbps}).mp3")
-                ok = self._download_file(dl_url, album_dir / safe_track, label=safe_track)
+                ok = self._download_file(dl_url, album_dir / safe_track, label=safe_track, referer=album_url)
                 if not ok:
                     all_ok = False
                 if self._sleep_interruptible(max(0.3, self.request_delay / 2)):

@@ -123,13 +123,16 @@ async function pollStatus() {
   }
 }
 
+let latestLogs = [];
+
 async function pollLogs() {
   try {
     const res = await fetch("/api/logs?limit=120");
     const data = await res.json();
+    latestLogs = data.logs || [];
     const box = document.getElementById("log-box");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-    box.innerHTML = (data.logs || [])
+    box.innerHTML = latestLogs
       .map(
         (l) =>
           `<div class="log-line log-${escapeHtml(l.level)}"><span class="log-time">[${escapeHtml(l.time)}]</span>${escapeHtml(l.message)}</div>`
@@ -140,6 +143,21 @@ async function pollLogs() {
     console.error("Log poll failed:", err);
   }
 }
+
+document.getElementById("btn-copy-logs").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-copy-logs");
+  const lines = latestLogs
+    .slice(-10)
+    .map((l) => `[${l.time}] ${l.message}`)
+    .join("\n");
+  try {
+    await navigator.clipboard.writeText(lines);
+    btn.textContent = "Copied!";
+    setTimeout(() => (btn.textContent = "Copy Last 10 Lines"), 1500);
+  } catch (err) {
+    console.error("Clipboard copy failed:", err);
+  }
+});
 
 async function loadLibrary() {
   const year = document.getElementById("filter-year").value;
