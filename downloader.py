@@ -963,16 +963,26 @@ class DownloaderEngine:
                 if page and album_page != str(page):
                     continue
 
-                if f_starring and not any(v in meta.get("starring", "").lower() for v in f_starring):
-                    continue
-                if f_music and not any(v in meta.get("music", "").lower() for v in f_music):
-                    continue
-                if f_director and not any(v in meta.get("director", "").lower() for v in f_director):
-                    continue
-                if f_lyricists and not any(v in meta.get("lyricists", "").lower() for v in f_lyricists):
-                    continue
-                if f_language and not any(v in meta.get("language", "").lower() for v in f_language):
-                    continue
+                if f_starring:
+                    vals = [x.strip().lower() for x in str(meta.get("starring", "")).split(",")]
+                    if not any(v in vals for v in f_starring):
+                        continue
+                if f_music:
+                    vals = [x.strip().lower() for x in str(meta.get("music", "")).split(",")]
+                    if not any(v in vals for v in f_music):
+                        continue
+                if f_director:
+                    vals = [x.strip().lower() for x in str(meta.get("director", "")).split(",")]
+                    if not any(v in vals for v in f_director):
+                        continue
+                if f_lyricists:
+                    vals = [x.strip().lower() for x in str(meta.get("lyricists", "")).split(",")]
+                    if not any(v in vals for v in f_lyricists):
+                        continue
+                if f_language:
+                    vals = [x.strip().lower() for x in str(meta.get("language", "")).split(",")]
+                    if not any(v in vals for v in f_language):
+                        continue
 
                 if q:
                     haystack = " ".join(
