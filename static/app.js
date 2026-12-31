@@ -27,7 +27,10 @@ document.querySelectorAll(".tab").forEach((btn) => {
     const target = btn.dataset.tab;
     document.getElementById(`tab-${target}`).classList.add("active");
     if (target === "player") loadPlayerTracks();
-    if (target === "library") loadLibrary();
+    if (target === "library") {
+      loadLibraryFacets();
+      loadLibrary();
+    }
     if (target === "years") loadYears();
     if (target === "failed") loadFailed();
   });
@@ -179,24 +182,109 @@ document.getElementById("btn-copy-logs").addEventListener("click", async () => {
   }
 });
 
+// Multi-select metadata dropdowns for Library
+const msState = {
+  starring: new Set(),
+  music: new Set(),
+  director: new Set(),
+  lyricists: new Set(),
+  language: new Set(),
+};
+let msFacetsLoaded = false;
+let msFacetData = { starring: [], music: [], director: [], lyricists: [], language: [] };
+
+function renderMsDropdown(el) {
+  const field = el.dataset.field;
+  const label = el.dataset.label;
+  const selected = msState[field];
+  const triggerText = selected.size ? `${label} (${selected.size})` : `${label}: All`;
+
+  el.innerHTML = `
+    <button type="button" class="ms-trigger ${selected.size ? "has-selection" : ""}">
+      <span>${escapeHtml(triggerText)}</span>
+      <span>▾</span>
+    </button>
+    <div class="ms-menu">
+      <input type="text" class="ms-search" placeholder="Filter ${escapeHtml(label)}…">
+      <div class="ms-list"></div>
+    </div>
+  `;
+
+  const trigger = el.querySelector(".ms-trigger");
+  const searchInput = el.querySelector(".ms-search");
+  const listEl = el.querySelector(".ms-list");
+
+  function renderOptions(term = "") {
+    const t = term.trim().toLowerCase();
+    const items = (msFacetData[field] || []).filter((v) => !t || v.toLowerCase().includes(t));
+    if (!items.length) {
+      listEl.innerHTML = `<div class="ms-empty">No matches</div>`;
+      return;
+    }
+    listEl.innerHTML = items
+      .slice(0, 250)
+      .map(
+        (v) => `
+        <label class="ms-option">
+          <input type="checkbox" value="${escapeHtml(v)}" ${selected.has(v) ? "checked" : ""}>
+          <span>${escapeHtml(v)}</span>
+        </label>`
+      )
+      .join("");
+
+    listEl.querySelectorAll("input[type='checkbox']").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        if (cb.checked) selected.add(cb.value);
+        else selected.delete(cb.value);
+        trigger.querySelector("span").textContent = selected.size ? `${label} (${selected.size})` : `${label}: All`;
+        trigger.classList.toggle("has-selection", selected.size > 0);
+        loadLibrary();
+      });
+    });
+  }
+
+  renderOptions();
+  searchInput.addEventListener("input", () => renderOptions(searchInput.value));
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const wasOpen = el.classList.contains("open");
+    document.querySelectorAll(".ms-dropdown").forEach((d) => d.classList.remove("open"));
+    if (!wasOpen) {
+      el.classList.add("open");
+      searchInput.focus();
+    }
+  });
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".ms-dropdown")) {
+    document.querySelectorAll(".ms-dropdown").forEach((d) => d.classList.remove("open"));
+  }
+});
+
+async function loadLibraryFacets(force = false) {
+  if (msFacetsLoaded && !force) return;
+  try {
+    const res = await fetch("/api/albums/facets");
+    msFacetData = await res.json();
+    msFacetsLoaded = true;
+    document.querySelectorAll(".ms-dropdown").forEach(renderMsDropdown);
+  } catch (err) {
+    console.error("Failed to load facets:", err);
+  }
+}
+
 async function loadLibrary() {
   const year = document.getElementById("filter-year").value;
   const page = document.getElementById("filter-page").value;
   const q = document.getElementById("filter-query").value;
-  const starring = document.getElementById("filter-starring").value;
-  const music = document.getElementById("filter-music").value;
-  const director = document.getElementById("filter-director").value;
-  const lyricists = document.getElementById("filter-lyricists").value;
-  const language = document.getElementById("filter-language").value;
   const params = new URLSearchParams();
   if (year) params.set("year", year);
   if (page) params.set("page", page);
   if (q) params.set("q", q);
-  if (starring) params.set("starring", starring);
-  if (music) params.set("music", music);
-  if (director) params.set("director", director);
-  if (lyricists) params.set("lyricists", lyricists);
-  if (language) params.set("language", language);
+  ["starring", "music", "director", "lyricists", "language"].forEach((k) => {
+    if (msState[k].size) params.set(k, Array.from(msState[k]).join(","));
+  });
 
   const res = await fetch(`/api/albums?${params.toString()}`);
   const data = await res.json();
@@ -232,15 +320,20 @@ async function loadLibrary() {
   });
 }
 
-document.getElementById("btn-refresh-library").addEventListener("click", loadLibrary);
+document.getElementById("btn-refresh-library").addEventListener("click", () => {
+  loadLibraryFacets(true);
+  loadLibrary();
+});
 document.getElementById("btn-clear-library").addEventListener("click", () => {
-  ["filter-year", "filter-page", "filter-query", "filter-starring", "filter-music", "filter-director", "filter-lyricists", "filter-language"].forEach((id) => {
+  ["filter-year", "filter-page", "filter-query"].forEach((id) => {
     document.getElementById(id).value = "";
   });
+  Object.keys(msState).forEach((k) => msState[k].clear());
+  document.querySelectorAll(".ms-dropdown").forEach(renderMsDropdown);
   loadLibrary();
 });
 document.getElementById("filter-year").addEventListener("change", loadLibrary);
-["filter-page", "filter-query", "filter-starring", "filter-music", "filter-director", "filter-lyricists", "filter-language"].forEach((id) => {
+["filter-page", "filter-query"].forEach((id) => {
   const el = document.getElementById(id);
   el.addEventListener("input", () => {
     clearTimeout(window._libSearchTimer);

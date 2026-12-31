@@ -933,11 +933,11 @@ class DownloaderEngine:
             return results
 
         q = query.strip().lower()
-        f_starring = starring.strip().lower()
-        f_music = music.strip().lower()
-        f_director = director.strip().lower()
-        f_lyricists = lyricists.strip().lower()
-        f_language = language.strip().lower()
+        f_starring = [x.strip().lower() for x in starring.split(",") if x.strip()]
+        f_music = [x.strip().lower() for x in music.split(",") if x.strip()]
+        f_director = [x.strip().lower() for x in director.split(",") if x.strip()]
+        f_lyricists = [x.strip().lower() for x in lyricists.split(",") if x.strip()]
+        f_language = [x.strip().lower() for x in language.split(",") if x.strip()]
         year_dirs = [self.download_dir / year] if year else sorted(
             [p for p in self.download_dir.iterdir() if p.is_dir()],
             key=lambda p: p.name,
@@ -963,15 +963,15 @@ class DownloaderEngine:
                 if page and album_page != str(page):
                     continue
 
-                if f_starring and f_starring not in meta.get("starring", "").lower():
+                if f_starring and not any(v in meta.get("starring", "").lower() for v in f_starring):
                     continue
-                if f_music and f_music not in meta.get("music", "").lower():
+                if f_music and not any(v in meta.get("music", "").lower() for v in f_music):
                     continue
-                if f_director and f_director not in meta.get("director", "").lower():
+                if f_director and not any(v in meta.get("director", "").lower() for v in f_director):
                     continue
-                if f_lyricists and f_lyricists not in meta.get("lyricists", "").lower():
+                if f_lyricists and not any(v in meta.get("lyricists", "").lower() for v in f_lyricists):
                     continue
-                if f_language and f_language not in meta.get("language", "").lower():
+                if f_language and not any(v in meta.get("language", "").lower() for v in f_language):
                     continue
 
                 if q:
@@ -1006,6 +1006,46 @@ class DownloaderEngine:
                     }
                 )
         return results
+
+    def get_album_facets(self) -> dict[str, list[str]]:
+        """Collect sorted unique metadata values for Library multi-select dropdowns."""
+        facets: dict[str, set[str]] = {
+            "starring": set(),
+            "music": set(),
+            "director": set(),
+            "lyricists": set(),
+            "language": set(),
+        }
+        if not self.download_dir.exists():
+            return {k: [] for k in facets}
+
+        for ydir in self.download_dir.iterdir():
+            if not ydir.is_dir():
+                continue
+            for adir in ydir.iterdir():
+                if not adir.is_dir():
+                    continue
+                meta_path = adir / "metadata.json"
+                if not meta_path.exists():
+                    continue
+                try:
+                    with meta_path.open("r", encoding="utf-8") as f:
+                        meta = json.load(f)
+                except Exception:
+                    continue
+                title = meta.get("title", adir.name)
+                if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)|original background score", f"{adir.name} {title}", flags=re.IGNORECASE):
+                    continue
+                for key in facets:
+                    raw = meta.get(key, "")
+                    if not raw:
+                        continue
+                    for part in str(raw).split(","):
+                        val = part.strip()
+                        if val:
+                            facets[key].add(val)
+
+        return {k: sorted(v, key=lambda s: s.lower()) for k, v in facets.items()}
 
     def get_album_detail(self, year: str, folder: str) -> Optional[dict[str, Any]]:
         adir = (self.download_dir / year / folder).resolve()

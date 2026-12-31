@@ -94,6 +94,11 @@ def api_albums():
     return jsonify({"albums": albums, "count": len(albums)})
 
 
+@app.route("/api/albums/facets")
+def api_albums_facets():
+    return jsonify(engine.get_album_facets())
+
+
 @app.route("/api/album/<year>/<path:folder>")
 def api_album_detail(year: str, folder: str):
     detail = engine.get_album_detail(year, folder)
