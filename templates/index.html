@@ -180,13 +180,23 @@
 
     <!-- LIBRARY TAB -->
     <section class="tab-panel" id="tab-library">
-      <div class="card filter-bar">
-        <select id="filter-year">
-          <option value="">All Years</option>
-        </select>
-        <input type="number" id="filter-page" min="1" placeholder="Page #">
-        <input type="text" id="filter-query" placeholder="Search album, music, starring, director…">
-        <button class="btn btn-secondary" id="btn-refresh-library">Filter</button>
+      <div class="card">
+        <div class="filter-bar" style="margin-bottom:10px">
+          <select id="filter-year">
+            <option value="">All Years</option>
+          </select>
+          <input type="number" id="filter-page" min="1" placeholder="Page #">
+          <input type="text" id="filter-query" placeholder="Search album, music, starring, director…">
+          <button class="btn btn-secondary" id="btn-refresh-library">Filter</button>
+          <button class="btn btn-secondary" id="btn-clear-library">Clear</button>
+        </div>
+        <div class="filter-bar">
+          <input type="text" id="filter-starring" placeholder="Starring (e.g. Atharvaa)">
+          <input type="text" id="filter-music" placeholder="Music (e.g. Sam C.S)">
+          <input type="text" id="filter-director" placeholder="Director (e.g. Sam Anton)">
+          <input type="text" id="filter-lyricists" placeholder="Lyricists (e.g. Madhan Karky)">
+          <input type="text" id="filter-language" placeholder="Language (e.g. Tamil)">
+        </div>
       </div>
       <div class="library-count" id="library-count">0 albums</div>
       <div class="album-grid" id="album-grid"></div>

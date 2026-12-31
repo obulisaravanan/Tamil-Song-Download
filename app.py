@@ -76,7 +76,21 @@ def api_albums():
     year = request.args.get("year", "").strip()
     page = request.args.get("page", "").strip()
     query = request.args.get("q", "").strip()
-    albums = engine.list_downloaded_albums(year=year, page=page, query=query)
+    starring = request.args.get("starring", "").strip()
+    music = request.args.get("music", "").strip()
+    director = request.args.get("director", "").strip()
+    lyricists = request.args.get("lyricists", "").strip()
+    language = request.args.get("language", "").strip()
+    albums = engine.list_downloaded_albums(
+        year=year,
+        page=page,
+        query=query,
+        starring=starring,
+        music=music,
+        director=director,
+        lyricists=lyricists,
+        language=language,
+    )
     return jsonify({"albums": albums, "count": len(albums)})
 
 

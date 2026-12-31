@@ -917,12 +917,27 @@ class DownloaderEngine:
                 )
         return items
 
-    def list_downloaded_albums(self, year: str = "", page: str = "", query: str = "") -> list[dict[str, Any]]:
+    def list_downloaded_albums(
+        self,
+        year: str = "",
+        page: str = "",
+        query: str = "",
+        starring: str = "",
+        music: str = "",
+        director: str = "",
+        lyricists: str = "",
+        language: str = "",
+    ) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
         if not self.download_dir.exists():
             return results
 
         q = query.strip().lower()
+        f_starring = starring.strip().lower()
+        f_music = music.strip().lower()
+        f_director = director.strip().lower()
+        f_lyricists = lyricists.strip().lower()
+        f_language = language.strip().lower()
         year_dirs = [self.download_dir / year] if year else sorted(
             [p for p in self.download_dir.iterdir() if p.is_dir()],
             key=lambda p: p.name,
@@ -946,6 +961,17 @@ class DownloaderEngine:
                     continue
                 album_page = str(meta.get("page", ""))
                 if page and album_page != str(page):
+                    continue
+
+                if f_starring and f_starring not in meta.get("starring", "").lower():
+                    continue
+                if f_music and f_music not in meta.get("music", "").lower():
+                    continue
+                if f_director and f_director not in meta.get("director", "").lower():
+                    continue
+                if f_lyricists and f_lyricists not in meta.get("lyricists", "").lower():
+                    continue
+                if f_language and f_language not in meta.get("language", "").lower():
                     continue
 
                 if q:

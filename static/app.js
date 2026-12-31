@@ -183,10 +183,20 @@ async function loadLibrary() {
   const year = document.getElementById("filter-year").value;
   const page = document.getElementById("filter-page").value;
   const q = document.getElementById("filter-query").value;
+  const starring = document.getElementById("filter-starring").value;
+  const music = document.getElementById("filter-music").value;
+  const director = document.getElementById("filter-director").value;
+  const lyricists = document.getElementById("filter-lyricists").value;
+  const language = document.getElementById("filter-language").value;
   const params = new URLSearchParams();
   if (year) params.set("year", year);
   if (page) params.set("page", page);
   if (q) params.set("q", q);
+  if (starring) params.set("starring", starring);
+  if (music) params.set("music", music);
+  if (director) params.set("director", director);
+  if (lyricists) params.set("lyricists", lyricists);
+  if (language) params.set("language", language);
 
   const res = await fetch(`/api/albums?${params.toString()}`);
   const data = await res.json();
@@ -223,17 +233,22 @@ async function loadLibrary() {
 }
 
 document.getElementById("btn-refresh-library").addEventListener("click", loadLibrary);
+document.getElementById("btn-clear-library").addEventListener("click", () => {
+  ["filter-year", "filter-page", "filter-query", "filter-starring", "filter-music", "filter-director", "filter-lyricists", "filter-language"].forEach((id) => {
+    document.getElementById(id).value = "";
+  });
+  loadLibrary();
+});
 document.getElementById("filter-year").addEventListener("change", loadLibrary);
-document.getElementById("filter-page").addEventListener("input", () => {
-  clearTimeout(window._libSearchTimer);
-  window._libSearchTimer = setTimeout(loadLibrary, 200);
-});
-document.getElementById("filter-query").addEventListener("input", () => {
-  clearTimeout(window._libSearchTimer);
-  window._libSearchTimer = setTimeout(loadLibrary, 200);
-});
-document.getElementById("filter-query").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") loadLibrary();
+["filter-page", "filter-query", "filter-starring", "filter-music", "filter-director", "filter-lyricists", "filter-language"].forEach((id) => {
+  const el = document.getElementById(id);
+  el.addEventListener("input", () => {
+    clearTimeout(window._libSearchTimer);
+    window._libSearchTimer = setTimeout(loadLibrary, 200);
+  });
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loadLibrary();
+  });
 });
 
 async function openAlbumModal(year, folder) {
