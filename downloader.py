@@ -1041,7 +1041,13 @@ class DownloaderEngine:
                         dst.write(src.read())
                     extracted += 1
             if extracted:
-                self._log(f"Unzipped {extracted} file(s) from {zip_path.name} (kept ZIP).")
+                self._log(f"Unzipped {extracted} file(s) from {zip_path.name}.")
+            # Delete ZIP after successful extraction
+            try:
+                zip_path.unlink()
+                self._log(f"Deleted ZIP after extraction: {zip_path.name}")
+            except OSError as exc:
+                self._log(f"Could not delete ZIP {zip_path.name}: {exc}", level="warning")
         except (zipfile.BadZipFile, OSError) as exc:
             self._log(f"Could not unzip {zip_path.name}: {exc}", level="error")
         return extracted
