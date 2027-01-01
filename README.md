@@ -1,4 +1,4 @@
-# Masstamilan Song Downloader (with Web UI)
+# Tamil Song Download (with Web UI)
 
 A resumable Python album downloader with a lightweight Flask Web UI designed for hotspot/unstable internet connections.
 

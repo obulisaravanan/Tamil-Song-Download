@@ -179,5 +179,5 @@ def serve_fav_download(filename: str):
 
 
 if __name__ == "__main__":
-    print("Masstamilan Downloader Web UI running at http://127.0.0.1:5000")
+    print("Tamil Song Download Web UI running at http://127.0.0.1:5000")
     app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)
