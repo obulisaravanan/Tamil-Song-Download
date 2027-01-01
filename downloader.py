@@ -927,11 +927,13 @@ class DownloaderEngine:
         director: str = "",
         lyricists: str = "",
         language: str = "",
+        favorites_only: bool = False,
     ) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
         if not self.download_dir.exists():
             return results
 
+        fav_albums = set(self._player_data.get("favorite_albums", []))
         q = query.strip().lower()
         f_starring = [x.strip().lower() for x in starring.split(",") if x.strip()]
         f_music = [x.strip().lower() for x in music.split(",") if x.strip()]
@@ -997,10 +999,16 @@ class DownloaderEngine:
                     if q not in haystack:
                         continue
 
+                album_id = f"{ydir.name}/{adir.name}"
+                is_liked = album_id in fav_albums
+                if favorites_only and not is_liked:
+                    continue
+
                 poster_exists = (adir / "poster.jpg").exists()
                 files = [f.name for f in adir.iterdir() if f.is_file() and f.name not in ("metadata.json", "poster.jpg")]
                 results.append(
                     {
+                        "id": album_id,
                         "year": ydir.name,
                         "folder": adir.name,
                         "title": title,
@@ -1013,6 +1021,7 @@ class DownloaderEngine:
                         "downloaded_type": meta.get("downloaded_type", ""),
                         "poster": f"/downloads/{ydir.name}/{adir.name}/poster.jpg" if poster_exists else "",
                         "file_count": len(files),
+                        "liked": is_liked,
                     }
                 )
         return results
@@ -1079,13 +1088,17 @@ class DownloaderEngine:
                     }
                 )
 
+        album_id = f"{year}/{folder}"
+        fav_albums = set(self._player_data.get("favorite_albums", []))
         return {
+            "id": album_id,
             "year": year,
             "folder": folder,
             "path": str(adir),
             "poster": f"/downloads/{year}/{folder}/poster.jpg" if (adir / "poster.jpg").exists() else "",
             "metadata": meta,
             "files": files,
+            "liked": album_id in fav_albums,
         }
 
     # ------------------------------------------------------------------
@@ -1153,15 +1166,16 @@ class DownloaderEngine:
 
     def _load_player_data(self) -> dict[str, Any]:
         if not self._favorites_file.exists():
-            return {"favorites": [], "recent": []}
+            return {"favorites": [], "favorite_albums": [], "recent": []}
         try:
             with self._favorites_file.open("r", encoding="utf-8") as f:
                 data = json.load(f)
             data.setdefault("favorites", [])
+            data.setdefault("favorite_albums", [])
             data.setdefault("recent", [])
             return data
         except Exception:
-            return {"favorites": [], "recent": []}
+            return {"favorites": [], "favorite_albums": [], "recent": []}
 
     def _save_player_data(self) -> None:
         with self._lock:
@@ -1178,6 +1192,18 @@ class DownloaderEngine:
                 liked = False
             else:
                 favs.append(track_id)
+                liked = True
+        self._save_player_data()
+        return liked
+
+    def toggle_favorite_album(self, album_id: str) -> bool:
+        with self._lock:
+            favs = self._player_data.setdefault("favorite_albums", [])
+            if album_id in favs:
+                favs.remove(album_id)
+                liked = False
+            else:
+                favs.append(album_id)
                 liked = True
         self._save_player_data()
         return liked
@@ -1314,7 +1340,7 @@ class DownloaderEngine:
             self.last_error = ""
             self.status = "Idle"
 
-            self._player_data = {"favorites": [], "recent": []}
+            self._player_data = {"favorites": [], "favorite_albums": [], "recent": []}
             self._save_player_data()
             self._save_state()
             self._log(f"Fresh reset complete. Cleared {target_dir} and reset progress.")

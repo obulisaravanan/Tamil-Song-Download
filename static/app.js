@@ -274,6 +274,17 @@ async function loadLibraryFacets(force = false) {
   }
 }
 
+let libraryFavoritesOnly = false;
+
+async function toggleFavoriteAlbum(albumId) {
+  const res = await fetch("/api/albums/favorite", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: albumId }),
+  });
+  return res.json();
+}
+
 async function loadLibrary() {
   const year = document.getElementById("filter-year").value;
   const page = document.getElementById("filter-page").value;
@@ -282,6 +293,7 @@ async function loadLibrary() {
   if (year) params.set("year", year);
   if (page) params.set("page", page);
   if (q) params.set("q", q);
+  if (libraryFavoritesOnly) params.set("favorites", "1");
   ["starring", "music", "director", "lyricists", "language"].forEach((k) => {
     if (msState[k].size) params.set(k, Array.from(msState[k]).join(","));
   });
@@ -292,14 +304,18 @@ async function loadLibrary() {
 
   const grid = document.getElementById("album-grid");
   if (!data.albums || data.albums.length === 0) {
-    grid.innerHTML = `<div style="color:var(--muted)">No downloaded albums match your filter yet.</div>`;
+    grid.innerHTML = `<div style="color:var(--muted)">${
+      libraryFavoritesOnly ? "No favorite albums yet. Click ♡ on any album to add it." : "No downloaded albums match your filter yet."
+    }</div>`;
     return;
   }
 
   grid.innerHTML = data.albums
-    .map(
-      (a) => `
-      <div class="album-card" data-year="${escapeHtml(a.year)}" data-folder="${escapeHtml(a.folder)}">
+    .map((a) => {
+      const albumId = a.id || `${a.year}/${a.folder}`;
+      return `
+      <div class="album-card" data-year="${escapeHtml(a.year)}" data-folder="${escapeHtml(a.folder)}" data-id="${escapeHtml(albumId)}">
+        <button type="button" class="album-fav-btn ${a.liked ? "liked" : ""}" data-id="${escapeHtml(albumId)}" title="${a.liked ? "Remove from Favorites" : "Add to Favorites"}">${a.liked ? "♥" : "♡"}</button>
         ${
           a.poster
             ? `<img class="album-poster" src="${escapeHtml(a.poster)}" alt="${escapeHtml(a.title)}">`
@@ -311,14 +327,37 @@ async function loadLibrary() {
           <span class="badge">${escapeHtml(a.downloaded_type || "Saved")}</span>
           ${a.page ? `<span class="badge">Pg ${escapeHtml(a.page)}</span>` : ""}
         </div>
-      </div>`
-    )
+      </div>`;
+    })
     .join("");
+
+  grid.querySelectorAll(".album-fav-btn").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const result = await toggleFavoriteAlbum(btn.dataset.id);
+      if (!result.ok) return;
+      if (libraryFavoritesOnly && !result.liked) {
+        loadLibrary();
+        return;
+      }
+      btn.classList.toggle("liked", result.liked);
+      btn.textContent = result.liked ? "♥" : "♡";
+      btn.title = result.liked ? "Remove from Favorites" : "Add to Favorites";
+    });
+  });
 
   grid.querySelectorAll(".album-card").forEach((card) => {
     card.addEventListener("click", () => openAlbumModal(card.dataset.year, card.dataset.folder));
   });
 }
+
+document.getElementById("btn-fav-library").addEventListener("click", (e) => {
+  libraryFavoritesOnly = !libraryFavoritesOnly;
+  const btn = e.currentTarget;
+  btn.classList.toggle("fav-active", libraryFavoritesOnly);
+  btn.textContent = libraryFavoritesOnly ? "♥ Favorites" : "♡ Favorites";
+  loadLibrary();
+});
 
 document.getElementById("btn-refresh-library").addEventListener("click", () => {
   loadLibraryFacets(true);
@@ -328,6 +367,12 @@ document.getElementById("btn-clear-library").addEventListener("click", () => {
   ["filter-year", "filter-page", "filter-query"].forEach((id) => {
     document.getElementById(id).value = "";
   });
+  libraryFavoritesOnly = false;
+  const favBtn = document.getElementById("btn-fav-library");
+  if (favBtn) {
+    favBtn.classList.remove("fav-active");
+    favBtn.textContent = "♡ Favorites";
+  }
   Object.keys(msState).forEach((k) => msState[k].clear());
   document.querySelectorAll(".ms-dropdown").forEach(renderMsDropdown);
   loadLibrary();
@@ -414,11 +459,16 @@ async function openAlbumModal(year, folder) {
         <p><strong>Lyricists:</strong> ${escapeHtml(m.lyricists || "—")}</p>
         <p><strong>Language:</strong> ${escapeHtml(m.language || "—")}</p>
         <p><strong>Local Folder:</strong> <code>${escapeHtml(a.path)}</code></p>
-        ${
-          albumTracks.length
-            ? `<button type="button" class="btn btn-primary" id="modal-play-album" style="margin-top:8px">▶ Play Album</button>`
-            : ""
-        }
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          ${
+            albumTracks.length
+              ? `<button type="button" class="btn btn-primary" id="modal-play-album">▶ Play Album</button>`
+              : ""
+          }
+          <button type="button" class="btn btn-secondary ${a.liked ? "fav-active" : ""}" id="modal-fav-album">${
+            a.liked ? "♥ Favorited" : "♡ Favorite Album"
+          }</button>
+        </div>
       </div>
     </div>
     <h3>Songs</h3>
@@ -431,6 +481,18 @@ async function openAlbumModal(year, folder) {
     playAlbumBtn.addEventListener("click", () => {
       playerTracks = albumTracks;
       playTrack(0);
+    });
+  }
+
+  const favAlbumBtn = document.getElementById("modal-fav-album");
+  if (favAlbumBtn) {
+    const albumId = a.id || `${a.year}/${a.folder}`;
+    favAlbumBtn.addEventListener("click", async () => {
+      const result = await toggleFavoriteAlbum(albumId);
+      if (!result.ok) return;
+      favAlbumBtn.classList.toggle("fav-active", result.liked);
+      favAlbumBtn.textContent = result.liked ? "♥ Favorited" : "♡ Favorite Album";
+      loadLibrary();
     });
   }
 

@@ -297,6 +297,7 @@ body {
 }
 
 .album-card {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -791,3 +792,38 @@ body {
   padding: 6px;
 }
 
+
+/* Favorite Album controls in Library */
+.album-fav-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-size: 1rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: transform 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.album-fav-btn:hover {
+  transform: scale(1.1);
+  background: rgba(15, 23, 42, 0.9);
+}
+.album-fav-btn.liked {
+  color: #f43f5e;
+  border-color: rgba(244, 63, 94, 0.5);
+}
+.btn.fav-active {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: #f43f5e;
+  color: #fb7185;
+}

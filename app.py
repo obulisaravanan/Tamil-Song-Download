@@ -81,6 +81,7 @@ def api_albums():
     director = request.args.get("director", "").strip()
     lyricists = request.args.get("lyricists", "").strip()
     language = request.args.get("language", "").strip()
+    favorites_only = request.args.get("favorites", "").strip().lower() in ("1", "true", "yes")
     albums = engine.list_downloaded_albums(
         year=year,
         page=page,
@@ -90,8 +91,19 @@ def api_albums():
         director=director,
         lyricists=lyricists,
         language=language,
+        favorites_only=favorites_only,
     )
     return jsonify({"albums": albums, "count": len(albums)})
+
+
+@app.route("/api/albums/favorite", methods=["POST"])
+def api_album_favorite():
+    data = request.get_json(silent=True) or {}
+    album_id = (data.get("id") or "").strip()
+    if not album_id:
+        return jsonify({"ok": False, "message": "Missing album id"}), 400
+    liked = engine.toggle_favorite_album(album_id)
+    return jsonify({"ok": True, "liked": liked})
 
 
 @app.route("/api/albums/facets")
