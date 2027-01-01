@@ -25,12 +25,15 @@ document.querySelectorAll(".tab").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
     btn.classList.add("active");
     const target = btn.dataset.tab;
-    document.getElementById(`tab-${target}`).classList.add("active");
-    if (target === "player") loadPlayerTracks();
-    if (target === "library") {
+    if (target === "library" || target === "fav-albums") {
+      document.getElementById("tab-library").classList.add("active");
+      libraryFavoritesOnly = target === "fav-albums";
       loadLibraryFacets();
       loadLibrary();
+      return;
     }
+    document.getElementById(`tab-${target}`).classList.add("active");
+    if (target === "player") loadPlayerTracks();
     if (target === "years") loadYears();
     if (target === "failed") loadFailed();
   });
@@ -340,13 +343,7 @@ async function loadLibrary() {
       e.stopPropagation();
       const result = await toggleFavoriteAlbum(btn.dataset.id);
       if (!result.ok) return;
-      if (libraryFavoritesOnly && !result.liked) {
-        loadLibrary();
-        return;
-      }
-      btn.classList.toggle("liked", result.liked);
-      btn.textContent = result.liked ? "♥" : "♡";
-      btn.title = result.liked ? "Remove from Favorites" : "Add to Favorites";
+      loadLibrary();
     });
   });
 
@@ -374,12 +371,6 @@ document.getElementById("btn-clear-library").addEventListener("click", () => {
   ["filter-year", "filter-page", "filter-query"].forEach((id) => {
     document.getElementById(id).value = "";
   });
-  libraryFavoritesOnly = false;
-  const favBtn = document.getElementById("btn-fav-library");
-  if (favBtn) {
-    favBtn.classList.remove("fav-active");
-    favBtn.textContent = "♡ Favorites";
-  }
   Object.keys(msState).forEach((k) => msState[k].clear());
   document.querySelectorAll(".ms-dropdown").forEach(renderMsDropdown);
   loadLibrary();

@@ -1024,6 +1024,8 @@ class DownloaderEngine:
                     is_liked = (url_prefix == "/fav_downloads") or (album_id in fav_albums)
                     if favorites_only and not is_liked:
                         continue
+                    if not favorites_only and is_liked:
+                        continue
 
                     poster_exists = (adir / "poster.jpg").exists()
                     files = [f.name for f in adir.iterdir() if f.is_file() and f.name not in ("metadata.json", "poster.jpg")]
