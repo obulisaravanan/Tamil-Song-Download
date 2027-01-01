@@ -355,13 +355,16 @@ async function loadLibrary() {
   });
 }
 
-document.getElementById("btn-fav-library").addEventListener("click", (e) => {
-  libraryFavoritesOnly = !libraryFavoritesOnly;
-  const btn = e.currentTarget;
-  btn.classList.toggle("fav-active", libraryFavoritesOnly);
-  btn.textContent = libraryFavoritesOnly ? "♥ Favorites" : "♡ Favorites";
-  loadLibrary();
-});
+const favLibraryBtn = document.getElementById("btn-fav-library");
+if (favLibraryBtn) {
+  favLibraryBtn.addEventListener("click", (e) => {
+    libraryFavoritesOnly = !libraryFavoritesOnly;
+    const btn = e.currentTarget;
+    btn.classList.toggle("fav-active", libraryFavoritesOnly);
+    btn.textContent = libraryFavoritesOnly ? "♥ Favorites" : "♡ Favorites";
+    loadLibrary();
+  });
+}
 
 document.getElementById("btn-refresh-library").addEventListener("click", () => {
   loadLibraryFacets(true);

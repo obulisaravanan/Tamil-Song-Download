@@ -9,6 +9,7 @@ from flask import Flask, jsonify, render_template, request, send_from_directory
 from downloader import DownloaderEngine
 
 app = Flask(__name__)
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 engine = DownloaderEngine()
 
 
