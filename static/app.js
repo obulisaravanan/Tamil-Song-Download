@@ -282,7 +282,11 @@ async function toggleFavoriteAlbum(albumId) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id: albumId }),
   });
-  return res.json();
+  const data = await res.json();
+  if (!data.ok && data.message) {
+    alert(data.message);
+  }
+  return data;
 }
 
 async function loadLibrary() {
@@ -400,6 +404,7 @@ async function openAlbumModal(year, folder) {
   const mp3Files = allFiles.filter((f) => f.name.toLowerCase().endsWith(".mp3"));
   const zipFiles = allFiles.filter((f) => f.name.toLowerCase().endsWith(".zip"));
 
+  const urlPrefix = a.url_prefix || "/downloads";
   const albumTracks = mp3Files.map((f) => {
     const clean = f.name
       .replace(/\.mp3$/i, "")
@@ -415,7 +420,7 @@ async function openAlbumModal(year, folder) {
       year: a.year,
       music: m.music || "",
       poster: a.poster || "",
-      url: `/downloads/${encodeURIComponent(a.year)}/${encodeURIComponent(a.folder)}/${encodeURIComponent(f.name)}`,
+      url: `${urlPrefix}/${encodeURIComponent(a.year)}/${encodeURIComponent(a.folder)}/${encodeURIComponent(f.name)}`,
       liked: false,
       size_human: f.size_human,
     };
@@ -490,9 +495,8 @@ async function openAlbumModal(year, folder) {
     favAlbumBtn.addEventListener("click", async () => {
       const result = await toggleFavoriteAlbum(albumId);
       if (!result.ok) return;
-      favAlbumBtn.classList.toggle("fav-active", result.liked);
-      favAlbumBtn.textContent = result.liked ? "♥ Favorited" : "♡ Favorite Album";
       loadLibrary();
+      openAlbumModal(year, folder);
     });
   }
 

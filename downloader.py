@@ -917,6 +917,20 @@ class DownloaderEngine:
                 )
         return items
 
+    def _get_fav_album_dir(self) -> Path:
+        """Return <drive_root>/fav_album on the same drive as download_dir."""
+        resolved = self.download_dir.resolve()
+        anchor = Path(resolved.anchor) if resolved.anchor else resolved.parent
+        return anchor / "fav_album"
+
+    def _get_library_roots(self) -> list[tuple[Path, str]]:
+        """Return list of (directory, url_prefix) pairs for normal and favorite albums."""
+        roots = [(self.download_dir, "/downloads")]
+        fav_dir = self._get_fav_album_dir()
+        if fav_dir.resolve() != self.download_dir.resolve():
+            roots.append((fav_dir, "/fav_downloads"))
+        return roots
+
     def list_downloaded_albums(
         self,
         year: str = "",
@@ -930,8 +944,7 @@ class DownloaderEngine:
         favorites_only: bool = False,
     ) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
-        if not self.download_dir.exists():
-            return results
+        seen_ids: set[str] = set()
 
         fav_albums = set(self._player_data.get("favorite_albums", []))
         q = query.strip().lower()
@@ -940,90 +953,100 @@ class DownloaderEngine:
         f_director = [x.strip().lower() for x in director.split(",") if x.strip()]
         f_lyricists = [x.strip().lower() for x in lyricists.split(",") if x.strip()]
         f_language = [x.strip().lower() for x in language.split(",") if x.strip()]
-        year_dirs = [self.download_dir / year] if year else sorted(
-            [p for p in self.download_dir.iterdir() if p.is_dir()],
-            key=lambda p: p.name,
-        )
 
-        for ydir in year_dirs:
-            if not ydir.exists() or not ydir.is_dir():
+        for root_dir, url_prefix in self._get_library_roots():
+            if not root_dir.exists():
                 continue
-            for adir in sorted([p for p in ydir.iterdir() if p.is_dir()], key=lambda p: p.name.lower()):
-                meta_path = adir / "metadata.json"
-                meta: dict[str, Any] = {}
-                if meta_path.exists():
-                    try:
-                        with meta_path.open("r", encoding="utf-8") as f:
-                            meta = json.load(f)
-                    except Exception:
-                        meta = {}
+            year_dirs = [root_dir / year] if year else sorted(
+                [p for p in root_dir.iterdir() if p.is_dir()],
+                key=lambda p: p.name,
+            )
 
-                title = meta.get("title", adir.name)
-                if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)|original background score", f"{adir.name} {title}", flags=re.IGNORECASE):
+            for ydir in year_dirs:
+                if not ydir.exists() or not ydir.is_dir():
                     continue
-                album_page = str(meta.get("page", ""))
-                if page and album_page != str(page):
-                    continue
+                for adir in sorted([p for p in ydir.iterdir() if p.is_dir()], key=lambda p: p.name.lower()):
+                    album_id = f"{ydir.name}/{adir.name}"
+                    if album_id in seen_ids:
+                        continue
+                    seen_ids.add(album_id)
 
-                if f_starring:
-                    vals = [x.strip().lower() for x in str(meta.get("starring", "")).split(",")]
-                    if not any(v in vals for v in f_starring):
+                    meta_path = adir / "metadata.json"
+                    meta: dict[str, Any] = {}
+                    if meta_path.exists():
+                        try:
+                            with meta_path.open("r", encoding="utf-8") as f:
+                                meta = json.load(f)
+                        except Exception:
+                            meta = {}
+
+                    title = meta.get("title", adir.name)
+                    if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)|original background score", f"{adir.name} {title}", flags=re.IGNORECASE):
                         continue
-                if f_music:
-                    vals = [x.strip().lower() for x in str(meta.get("music", "")).split(",")]
-                    if not any(v in vals for v in f_music):
-                        continue
-                if f_director:
-                    vals = [x.strip().lower() for x in str(meta.get("director", "")).split(",")]
-                    if not any(v in vals for v in f_director):
-                        continue
-                if f_lyricists:
-                    vals = [x.strip().lower() for x in str(meta.get("lyricists", "")).split(",")]
-                    if not any(v in vals for v in f_lyricists):
-                        continue
-                if f_language:
-                    vals = [x.strip().lower() for x in str(meta.get("language", "")).split(",")]
-                    if not any(v in vals for v in f_language):
+                    album_page = str(meta.get("page", ""))
+                    if page and album_page != str(page):
                         continue
 
-                if q:
-                    haystack = " ".join(
-                        [
-                            title,
-                            meta.get("music", ""),
-                            meta.get("starring", ""),
-                            meta.get("director", ""),
-                            meta.get("lyricists", ""),
-                        ]
-                    ).lower()
-                    if q not in haystack:
+                    if f_starring:
+                        vals = [x.strip().lower() for x in str(meta.get("starring", "")).split(",")]
+                        if not any(v in vals for v in f_starring):
+                            continue
+                    if f_music:
+                        vals = [x.strip().lower() for x in str(meta.get("music", "")).split(",")]
+                        if not any(v in vals for v in f_music):
+                            continue
+                    if f_director:
+                        vals = [x.strip().lower() for x in str(meta.get("director", "")).split(",")]
+                        if not any(v in vals for v in f_director):
+                            continue
+                    if f_lyricists:
+                        vals = [x.strip().lower() for x in str(meta.get("lyricists", "")).split(",")]
+                        if not any(v in vals for v in f_lyricists):
+                            continue
+                    if f_language:
+                        vals = [x.strip().lower() for x in str(meta.get("language", "")).split(",")]
+                        if not any(v in vals for v in f_language):
+                            continue
+
+                    if q:
+                        haystack = " ".join(
+                            [
+                                title,
+                                meta.get("music", ""),
+                                meta.get("starring", ""),
+                                meta.get("director", ""),
+                                meta.get("lyricists", ""),
+                            ]
+                        ).lower()
+                        if q not in haystack:
+                            continue
+
+                    is_liked = (url_prefix == "/fav_downloads") or (album_id in fav_albums)
+                    if favorites_only and not is_liked:
                         continue
 
-                album_id = f"{ydir.name}/{adir.name}"
-                is_liked = album_id in fav_albums
-                if favorites_only and not is_liked:
-                    continue
-
-                poster_exists = (adir / "poster.jpg").exists()
-                files = [f.name for f in adir.iterdir() if f.is_file() and f.name not in ("metadata.json", "poster.jpg")]
-                results.append(
-                    {
-                        "id": album_id,
-                        "year": ydir.name,
-                        "folder": adir.name,
-                        "title": title,
-                        "music": meta.get("music", ""),
-                        "starring": meta.get("starring", ""),
-                        "director": meta.get("director", ""),
-                        "lyricists": meta.get("lyricists", ""),
-                        "language": meta.get("language", ""),
-                        "page": meta.get("page", ""),
-                        "downloaded_type": meta.get("downloaded_type", ""),
-                        "poster": f"/downloads/{ydir.name}/{adir.name}/poster.jpg" if poster_exists else "",
-                        "file_count": len(files),
-                        "liked": is_liked,
-                    }
-                )
+                    poster_exists = (adir / "poster.jpg").exists()
+                    files = [f.name for f in adir.iterdir() if f.is_file() and f.name not in ("metadata.json", "poster.jpg")]
+                    results.append(
+                        {
+                            "id": album_id,
+                            "year": ydir.name,
+                            "folder": adir.name,
+                            "title": title,
+                            "music": meta.get("music", ""),
+                            "starring": meta.get("starring", ""),
+                            "director": meta.get("director", ""),
+                            "lyricists": meta.get("lyricists", ""),
+                            "language": meta.get("language", ""),
+                            "page": meta.get("page", ""),
+                            "downloaded_type": meta.get("downloaded_type", ""),
+                            "poster": f"{url_prefix}/{ydir.name}/{adir.name}/poster.jpg" if poster_exists else "",
+                            "url_prefix": url_prefix,
+                            "file_count": len(files),
+                            "liked": is_liked,
+                        }
+                    )
+        results.sort(key=lambda a: (a["year"], a["title"].lower()))
         return results
 
     def get_album_facets(self) -> dict[str, list[str]]:
@@ -1038,37 +1061,47 @@ class DownloaderEngine:
         if not self.download_dir.exists():
             return {k: [] for k in facets}
 
-        for ydir in self.download_dir.iterdir():
-            if not ydir.is_dir():
+        for root_dir, _ in self._get_library_roots():
+            if not root_dir.exists():
                 continue
-            for adir in ydir.iterdir():
-                if not adir.is_dir():
+            for ydir in root_dir.iterdir():
+                if not ydir.is_dir():
                     continue
-                meta_path = adir / "metadata.json"
-                if not meta_path.exists():
-                    continue
-                try:
-                    with meta_path.open("r", encoding="utf-8") as f:
-                        meta = json.load(f)
-                except Exception:
-                    continue
-                title = meta.get("title", adir.name)
-                if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)|original background score", f"{adir.name} {title}", flags=re.IGNORECASE):
-                    continue
-                for key in facets:
-                    raw = meta.get(key, "")
-                    if not raw:
+                for adir in ydir.iterdir():
+                    if not adir.is_dir():
                         continue
-                    for part in str(raw).split(","):
-                        val = part.strip()
-                        if val:
-                            facets[key].add(val)
+                    meta_path = adir / "metadata.json"
+                    if not meta_path.exists():
+                        continue
+                    try:
+                        with meta_path.open("r", encoding="utf-8") as f:
+                            meta = json.load(f)
+                    except Exception:
+                        continue
+                    title = meta.get("title", adir.name)
+                    if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)|original background score", f"{adir.name} {title}", flags=re.IGNORECASE):
+                        continue
+                    for key in facets:
+                        raw = meta.get(key, "")
+                        if not raw:
+                            continue
+                        for part in str(raw).split(","):
+                            val = part.strip()
+                            if val:
+                                facets[key].add(val)
 
         return {k: sorted(v, key=lambda s: s.lower()) for k, v in facets.items()}
 
     def get_album_detail(self, year: str, folder: str) -> Optional[dict[str, Any]]:
-        adir = (self.download_dir / year / folder).resolve()
-        if not str(adir).startswith(str(self.download_dir.resolve())) or not adir.exists():
+        adir: Optional[Path] = None
+        url_prefix = "/downloads"
+        for root_dir, prefix in self._get_library_roots():
+            candidate = (root_dir / year / folder).resolve()
+            if str(candidate).startswith(str(root_dir.resolve())) and candidate.exists():
+                adir = candidate
+                url_prefix = prefix
+                break
+        if adir is None:
             return None
 
         meta: dict[str, Any] = {}
@@ -1095,10 +1128,11 @@ class DownloaderEngine:
             "year": year,
             "folder": folder,
             "path": str(adir),
-            "poster": f"/downloads/{year}/{folder}/poster.jpg" if (adir / "poster.jpg").exists() else "",
+            "url_prefix": url_prefix,
+            "poster": f"{url_prefix}/{year}/{folder}/poster.jpg" if (adir / "poster.jpg").exists() else "",
             "metadata": meta,
             "files": files,
-            "liked": album_id in fav_albums,
+            "liked": (url_prefix == "/fav_downloads") or (album_id in fav_albums),
         }
 
     # ------------------------------------------------------------------
@@ -1196,17 +1230,52 @@ class DownloaderEngine:
         self._save_player_data()
         return liked
 
-    def toggle_favorite_album(self, album_id: str) -> bool:
+    def toggle_favorite_album(self, album_id: str) -> tuple[bool, bool, str]:
+        """Toggle favorite album and move folder between download_dir and <drive>/fav_album.
+
+        Returns (ok, liked, message).
+        """
+        parts = album_id.split("/", 1)
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            return False, False, "Invalid album id."
+        year, folder = parts[0], parts[1]
+
+        fav_dir = self._get_fav_album_dir()
+        normal_path = (self.download_dir / year / folder).resolve()
+        fav_path = (fav_dir / year / folder).resolve()
+
+        # Guard against path traversal
+        if not str(normal_path).startswith(str(self.download_dir.resolve())):
+            return False, False, "Invalid album path."
+        if not str(fav_path).startswith(str(fav_dir.resolve())):
+            return False, False, "Invalid favorite album path."
+
         with self._lock:
             favs = self._player_data.setdefault("favorite_albums", [])
-            if album_id in favs:
-                favs.remove(album_id)
-                liked = False
-            else:
-                favs.append(album_id)
-                liked = True
+            currently_liked = (album_id in favs) or (fav_path.exists() and not normal_path.exists())
+            target_liked = not currently_liked
+
+            try:
+                if target_liked:
+                    if normal_path.exists():
+                        fav_path.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(normal_path), str(fav_path))
+                        self._log(f"Moved favorite album to {fav_path}")
+                    if album_id not in favs:
+                        favs.append(album_id)
+                else:
+                    if fav_path.exists():
+                        normal_path.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(fav_path), str(normal_path))
+                        self._log(f"Reverted album back to {normal_path}")
+                    if album_id in favs:
+                        favs.remove(album_id)
+            except Exception as exc:
+                self._log(f"Failed to move album folder for {album_id}: {exc}", level="error")
+                return False, currently_liked, f"Could not move album folder: {exc}"
+
         self._save_player_data()
-        return liked
+        return True, target_liked, ""
 
     def record_play(self, track_id: str) -> None:
         with self._lock:
@@ -1228,8 +1297,11 @@ class DownloaderEngine:
         q = query.strip().lower()
         m_filter = music.strip().lower()
 
-        if self.download_dir.exists():
-            for ydir in sorted([p for p in self.download_dir.iterdir() if p.is_dir()], key=lambda p: p.name, reverse=True):
+        seen_tids: set[str] = set()
+        for root_dir, url_prefix in self._get_library_roots():
+            if not root_dir.exists():
+                continue
+            for ydir in sorted([p for p in root_dir.iterdir() if p.is_dir()], key=lambda p: p.name, reverse=True):
                 years_set.add(ydir.name)
                 if year and ydir.name != year:
                     continue
@@ -1252,13 +1324,16 @@ class DownloaderEngine:
                     if m_filter and m_filter not in music_dir.lower():
                         continue
 
-                    poster = f"/downloads/{ydir.name}/{adir.name}/poster.jpg" if (adir / "poster.jpg").exists() else ""
+                    poster = f"{url_prefix}/{ydir.name}/{adir.name}/poster.jpg" if (adir / "poster.jpg").exists() else ""
                     mp3s = sorted([f for f in adir.iterdir() if f.is_file() and f.suffix.lower() == ".mp3"], key=lambda p: p.name.lower())
 
                     for mp3 in mp3s:
                         if re.search(r"(?:^|[^a-zA-Z0-9])bgm(?:[^a-zA-Z0-9]|$)", mp3.name, flags=re.IGNORECASE):
                             continue
                         tid = f"{ydir.name}/{adir.name}/{mp3.name}"
+                        if tid in seen_tids:
+                            continue
+                        seen_tids.add(tid)
                         if mode == "favorites" and tid not in favs:
                             continue
                         if mode == "recent" and tid not in recent_order:
@@ -1291,7 +1366,7 @@ class DownloaderEngine:
                             "starring": meta.get("starring", ""),
                             "director": meta.get("director", ""),
                             "poster": poster,
-                            "url": f"/downloads/{ydir.name}/{adir.name}/{mp3.name}",
+                            "url": f"{url_prefix}/{ydir.name}/{adir.name}/{mp3.name}",
                             "liked": tid in favs,
                             "size_human": format_bytes(mp3.stat().st_size),
                         })

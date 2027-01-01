@@ -102,7 +102,9 @@ def api_album_favorite():
     album_id = (data.get("id") or "").strip()
     if not album_id:
         return jsonify({"ok": False, "message": "Missing album id"}), 400
-    liked = engine.toggle_favorite_album(album_id)
+    ok, liked, msg = engine.toggle_favorite_album(album_id)
+    if not ok:
+        return jsonify({"ok": False, "liked": liked, "message": msg}), 500
     return jsonify({"ok": True, "liked": liked})
 
 
@@ -168,6 +170,11 @@ def api_player_played():
 @app.route("/downloads/<path:filename>")
 def serve_download(filename: str):
     return send_from_directory(Path(engine.download_dir).resolve(), filename, conditional=True)
+
+
+@app.route("/fav_downloads/<path:filename>")
+def serve_fav_download(filename: str):
+    return send_from_directory(engine._get_fav_album_dir().resolve(), filename, conditional=True)
 
 
 if __name__ == "__main__":
